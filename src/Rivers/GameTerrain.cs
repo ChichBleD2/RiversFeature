@@ -19,6 +19,9 @@ namespace RiverFeatures.Rivers
     {
         public bool Ok { get; private set; }
         public string Missing { get; private set; }
+        /// <summary>Landforms in the game's list (vanilla and modded) and those whose terrain curve could not be read.</summary>
+        public int LandformCount { get; private set; }
+        public string[] UnreadableLandforms { get; private set; } = new string[0];
 
         MapLayerBase landformsGen;
         double cellBlocks;
@@ -48,7 +51,14 @@ namespace RiverFeatures.Rivers
                 g.seaLevel = TerraGenConfig.seaLevel;
                 var lf = NoiseLandforms.landforms;
                 if (lf?.LandFormsByIndex == null) { g.Missing = "NoiseLandforms.landforms"; return g; }
+                // Every landform the game loaded, including those added by landform mods (Plains and Valleys and the like): the
+                // list is read after all JSON patches are applied, so their curves are used as they are.
                 g.byIndex = lf.LandFormsByIndex.Select(v => v == null ? null : TerrainModel.KeyThresholds(v.TerrainYKeyPositions, v.TerrainYKeyThresholds, g.mapSizeY)).ToArray();
+                g.LandformCount = lf.LandFormsByIndex.Count(v => v != null);
+                // A landform whose curve cannot be read counts as unknown terrain, and unknown terrain makes the delta, oxbow and
+                // headwater checks reject the spot: name them once in the log instead of silently losing features there.
+                g.UnreadableLandforms = lf.LandFormsByIndex.Where((v, i) => v != null && g.byIndex[i] == null)
+                    .Select(v => v.Code?.ToShortString() ?? "?").ToArray();
                 var rv = lf.LandFormsByIndex.FirstOrDefault(v => v?.Code?.Path == "riverlandform");
                 g.river = rv == null ? null : TerrainModel.KeyThresholds(rv.TerrainYKeyPositions, rv.TerrainYKeyThresholds, g.mapSizeY);
 

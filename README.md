@@ -5,7 +5,7 @@ carved: longer rivers with a main stem and narrower tributaries, deltas at the c
 traces of old channels, dry riverbeds and calm headwaters. A small terrain pass adds swamps and gives delta banks their
 material and plants.
 
-**Version 1.0.0, a baseline for testing and feedback.** It has been flown in test worlds and has 180 unit tests, but
+**Version 1.0.0, a baseline for testing and feedback.** It has been flown in test worlds and has 184 unit tests, but
 it has not been tried widely. Bug reports, screenshots with coordinates, and critique are welcome (see [Feedback](#feedback)).
 
 | | |
@@ -93,6 +93,14 @@ shapes, trims, structure vetoes).
 - **Rivers Extended:** if installed, River Features makes no deltas and leaves river mouths alone (its estuaries shape
   them); everything else stays on.
 - **Continental Worlds** works with it but is not needed; without it the game's own ocean map is used to find coasts.
+- **Plains and Valleys** (1.0.13) is supported. It adds landforms by JSON patch, and River Features reads the game's
+  landform list after patches, so its flatlands, wetlands, islands and mountains go through the same terrain checks as
+  vanilla ones (deltas, oxbows, traces, headwater trims). Its coastal flatlands and wetlands sit within a few blocks of
+  sea level, so deltas find room easily. Its stepped mountains trim more steep source tips. Its wetlands and marshes
+  below sea level count as ocean for the swamp keep-out, so River Features' swamps do not pile onto its marshes. With
+  its high landform weights, River Features' own five small landforms become rare, which is harmless. Its story-structure
+  changes do not matter: structures are protected wherever they end up. If any landform mod ships a curve River Features
+  cannot read, the server log names it once.
 - **Terrain replacers** (TerraPrety and similar) are not supported.
 - Other worldgen mods that reshape rivers (for example Watersheds) have not been tested together with it.
 
@@ -128,5 +136,6 @@ Layout: `src/Rivers/` is the river network part (namespace `RiverFeatures.Rivers
 Please [open an issue](https://github.com/ChichBleD2/quasimorbhoduck/issues) with: what you saw, the block coordinates (`/rffind` prints them), the world seed if you can share
 it, your mod list, and whether the world was new. The `[RiverFeatures]` lines of `server-main.log` help a lot.
 
-Background: [docs/HISTORY.md](docs/HISTORY.md) is the development log (flight tests and fixes),
+What changed in each release: [CHANGELOG.md](CHANGELOG.md). Background: [docs/HISTORY.md](docs/HISTORY.md) is the development
+log (flight tests and fixes),
 [docs/RIVER_NETWORK_NOTES.md](docs/RIVER_NETWORK_NOTES.md) early research notes on how Rivers builds its networks.

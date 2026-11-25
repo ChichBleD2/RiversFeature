@@ -319,7 +319,16 @@ namespace RiverFeatures.Rivers
             terrain = t;
             if (Interlocked.Exchange(ref terrainLogged, 1) == 0)
             {
-                if (t.Ok) sapi.Logger.Notification("[RiverFeatures] {0}", "terrain estimate bound (landform map + Rivers valley): oxbows need relief <= " + cfg.OxbowMaxRelief + " blocks, headwaters <= " + cfg.HeadwaterMaxRise + " blocks above the water.");
+                if (t.Ok)
+                {
+                    bool pv = false;
+                    try { pv = sapi.ModLoader.IsModEnabled("plainsandvalleys"); } catch (Exception) { }
+                    sapi.Logger.Notification("[RiverFeatures] {0}", "terrain estimate bound (landform map + Rivers valley, " + t.LandformCount + " landforms"
+                        + (pv ? ", including Plains and Valleys'" : "") + "): oxbows need relief <= " + cfg.OxbowMaxRelief + " blocks, headwaters <= " + cfg.HeadwaterMaxRise + " blocks above the water.");
+                    if (t.UnreadableLandforms.Length > 0)
+                        sapi.Logger.Warning("[RiverFeatures] {0}", "landform(s) with an unreadable terrain curve (terrainYKeyPositions / terrainYKeyThresholds missing or of different length): "
+                            + string.Join(", ", t.UnreadableLandforms) + ". Deltas, oxbows and traces are not placed where they dominate.");
+                }
                 else sapi.Logger.Warning("[RiverFeatures] {0}", "terrain estimate unavailable (" + t.Missing + "): oxbow and headwater terrain checks are off.");
             }
             return t.Ok ? t : null;
