@@ -117,6 +117,8 @@ namespace RiverFeatures.Rivers
         /// an oceanicity range for the removed SampleRiver patch and is kept so existing configs still load).
         /// </summary>
         public double MouthShallowRange = 60;
+        /// <summary>With Rivers Extended installed: still make River Features deltas beside its estuaries (they do not replace deltas). River Features' mouth fade stays off there either way, since Rivers Extended's estuary owns the river's own mouth.</summary>
+        public bool DeltasWithRiversExtended = true;
         /// <summary>Flight test 10: river mouths and delta channels fade to a cut ending at sea level over this many blocks past the coast (0 MouthShallowRange = off).</summary>
         public double MouthFadeBlocks = 40;
 
@@ -193,8 +195,15 @@ namespace RiverFeatures.Rivers
             return applied;
         }
 
+        /// <summary>
+        /// Keys of features removed from the mod: dropped from the file (not kept as unknown keys). The experimental
+        /// flow-through lakes were removed after in-game testing: their links missed lakes by unpredictable distances.
+        /// </summary>
+        public static readonly string[] RemovedKeys = { "FlowThroughLakes", "LakeLinkMaxLength", "LakeLinkMaxRise", "LakeLinkLandformWater", "LakeLinkSourceLakes", "LakeLinksPerRiver" };
+
         public void Sanitize()
         {
+            if (UnknownKeys != null) foreach (var k in RemovedKeys) UnknownKeys.Remove(k);
             MaxRiverLengthBlocks = Math.Clamp(MaxRiverLengthBlocks, 0, 30000);
             MaxNodesPerRiver = Math.Clamp(MaxNodesPerRiver, 50, 5000);
             TributaryLengthShare = Clamp(TributaryLengthShare, 0.1, 1.0, 0.6);

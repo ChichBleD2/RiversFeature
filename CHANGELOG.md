@@ -1,13 +1,13 @@
 # Changelog
 
-## 1.0.0 (2026-11-25): first public baseline
+## 1.0.0 (2026-12-05): first public release
 
-First public release of River Features, an add-on for **Rivers 5.0.2** on Vintage Story **1.22.7**. It is a baseline
-for testing and feedback. Earlier development builds (two separate prototypes, then a merged build numbered 2.0.0
-internally) were never published; their log is in [docs/HISTORY.md](docs/HISTORY.md).
+First public release of River Features, an add-on for **Rivers 5.0.2** on Vintage Story **1.22.7**. Earlier development
+builds (two separate prototypes, then a merged build numbered 2.0.0 internally) were never published; their log is in
+[docs/HISTORY.md](docs/HISTORY.md).
 
 ### River network
-- **Hierarchy and length:** the longest upstream path becomes the main stem; secondary branches at forks get a shorter
+- **Hierarchy and length:** the longest upstream path becomes the main stem. Secondary branches at forks get a shorter
   budget, and tributaries are narrower than the river they join. *River length* (default 10,000 blocks) sets a growth
   cap through Rivers' `maxNodes`, in memory only. Most rivers end sooner; in test worlds the longest reached about
   10,000 to 11,000 blocks even with higher caps. The cap never drops below Rivers' `minNodes`, so a short setting cannot
@@ -15,12 +15,14 @@ internally) were never published; their log is in [docs/HISTORY.md](docs/HISTORY
 - **Tributary spacing:** tributaries that run right beside another channel, including one leaving a fork almost
   parallel to the main stem, are cut back.
 - **Deltas** on land at the real coast: small, carving or shallow, each with a size and a character (sandy, marshy,
-  overgrown, dry, intermittent, rocky) leaned softly by the local climate. Channels keep at least 12 degrees apart,
-  meander gently as one linked chain (so Rivers rounds the bends), and stay within 65 degrees of the sea direction.
-  Shallow deltas have 1 to 3 blocks of water, a deeper groove per channel, and deepen gradually 160 to 320 blocks up
-  the river. River mouths stop carving at sea level.
-- **Oxbow lakes** beside bends, some dry, on flat ground, clear of other rivers and of each other. Each tries up to
-  five placements before it is left out.
+  overgrown, dry, intermittent, rocky) leaned softly by the local climate.
+  - Channels keep at least 12 degrees apart, meander gently as one linked chain (so Rivers rounds the bends), and stay
+    within 65 degrees of the sea direction.
+  - Shallow deltas have 1 to 3 blocks of water and a deeper groove per channel, and deepen gradually 160 to 320 blocks
+    up the river.
+  - River mouths stop carving at sea level.
+- **Oxbow lakes** beside bends, some dry, on flat ground, clear of other rivers and of each other. Each tries up to five
+  placements before it is left out.
 - **Traces of the past:** abandoned dry channels, backwaters and floodplain pockets.
 - **Source lakes:** Rivers' lakes at river sources reshaped into oval, finger, winding, lobed or teardrop lakes, kept
   32 blocks of land clear of other channels.
@@ -29,7 +31,9 @@ internally) were never published; their log is in [docs/HISTORY.md](docs/HISTORY
   (`ClimateSources.Register`). `ClimateInfluence` sets how strongly it leans delta looks and trace kinds.
 
 ### Terrain pass
-- **Swamps** on low, flat, rainy ground, with water pockets, peat and marsh plants.
+- **Swamps** on low, flat, rainy ground, with water pockets, peat and marsh plants. Their outlines are noise-shaped
+  (`SwampEdgeNoise`, default 0.6): the swamp noise is warped and the edges wander, so large swamps show no round blobs
+  or straight bands along rivers, coasts and slopes. This only ever shrinks a swamp.
 - **Delta banks:** bank material (sand, mud, gravel, rock) and plants matching each delta's character.
 - **Structure check:** ruins, BetterRuins buildings and trader camps are not placed in water, half-submerged, or on
   islands and spits. A shore on one or two sides is fine, and lava does not count as water.
@@ -41,25 +45,39 @@ internally) were never published; their log is in [docs/HISTORY.md](docs/HISTORY
 - `ModConfig/riverfeatures-settings.txt` is rewritten at every start: every key of both config files with its current
   value, default, range and meaning.
 - Two config files: `riverfeatures-rivers.json` (river network) and `riverfeatures-lakes.json` (terrain pass). Unknown
-  keys are kept, and unreadable numbers fall back to the real defaults.
+  keys are kept, unreadable numbers fall back to the real defaults, and keys of removed features are dropped.
 - World-creation settings on the *Rivers & Lakes* tab: Swamps, Source lakes, Lake shapes, River length, River deltas,
   Oxbow lakes, Dry rivers.
 - Shutdown summary lines in the server log. Each Rivers region is counted once even when Rivers rebuilds it.
+- If a Rivers region fails to build (its rivers would be missing), the error is logged once. The shutdown log counts
+  regions built, regions with no rivers and failed builds.
 
 ### Compatibility
 - **Plains and Valleys** (1.0.13) is supported. Its landforms are read from the game's landform list like vanilla ones,
-  so the terrain checks for deltas, oxbows, traces and headwaters see its flatlands, wetlands and mountains as they are.
-  All 39 of its landform curves were checked and are readable.
-- New safeguard for any landform mod: landforms whose terrain curve cannot be read are named once in the log, instead
-  of silently blocking features where they dominate. The startup line reports how many landforms were read.
-- **Rivers Extended:** if installed, no deltas and no mouth changes (its estuaries shape the mouths); the rest stays on.
+  so the terrain checks for deltas, oxbows, traces and headwaters see its flatlands, wetlands and mountains as they
+  are. All 39 of its landform curves were checked and are readable.
+- **Any landform mod:** landforms whose terrain curve cannot be read are named once in the log, instead of silently
+  blocking features where they dominate. The startup line reports how many landforms were read.
+- **Rivers Extended** (checked against 0.1.0):
+  - Its estuaries shape each river's own mouth, so River Features' mouth fade stays off there.
+  - River Features' deltas stay on beside them (`DeltasWithRiversExtended`, default true).
+  - Its estuary extension takes every unparented river node for a river mouth, which would include River Features'
+    oxbows, traces and delta channels. River Features patches that one method (`TryExtendMouth`) so it skips River
+    Features' own chains; if the method is missing in another version, the log warns and names the setting to change.
+  - River Features' per-region state survives a region being built inside another region's build, which Rivers
+    Extended's cross-region sampling can cause.
+  - Rivers Extended's own RainfallSpawn sets the river spawn chance to 0 below rainfall 0.2, so dry regions get no
+    rivers by its design.
 - **Continental Worlds** works with it but is not required.
 - The structure water check is attached per world, so it also works in a second world of the same game session.
 
 ### Removed or deferred
 - **Erosion** (gullies, rounded ledges) is removed. Its four keys are dropped from an existing config with one log line.
-- **No writes to other mods' configs:** the optional mirror of `RiverSpawnChance` into Rivers' `rivers.json` is gone.
-  Rivers' `riverSpawnChance` is never read or changed.
+- **No writes to other mods' configs:** River Features never writes Rivers' `rivers.json` (the old `RiverSpawnChance`
+  mirror is gone) and never reads or changes Rivers' `riverSpawnChance`.
 - **Plain standalone lakes** are deferred: switched off by `PlainLakes: false`, with the code and keys kept.
-- **Flow-through river lakes** were removed earlier in development; their key is ignored.
+- **Flow-through lakes** (linking rivers into nearby lakes) were tried during development and dropped, because lakes
+  can only be estimated when Rivers plans its rivers. Their keys (`FlowThroughLakes`, `LakeLink*`) are removed from a
+  development config at the next start. Flow-through *river* lakes, an older idea, were removed earlier; their key is
+  ignored.
 - Old config files of the prototypes are no longer migrated.

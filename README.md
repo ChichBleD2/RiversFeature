@@ -5,7 +5,7 @@ carved: longer rivers with a main stem and narrower tributaries, deltas at the c
 traces of old channels, dry riverbeds and calm headwaters. A small terrain pass adds swamps and gives delta banks their
 material and plants.
 
-**Version 1.0.0, a baseline for testing and feedback.** It has been flown in test worlds and has 184 unit tests, but
+**Version 1.0.0, a baseline for testing and feedback.** It has been flown in test worlds and has 194 unit tests, but
 it has not been tried widely. Bug reports, screenshots with coordinates, and critique are welcome (see [Feedback](#feedback)).
 
 | | |
@@ -17,8 +17,8 @@ it has not been tried widely. Bug reports, screenshots with coordinates, and cri
 
 ## Install
 
-1. Download `riverfeatures_1.0.0.zip` from [Releases](https://github.com/ChichBleD2/quasimorbhoduck/releases) and put the zip itself (do not unpack it) into your `Mods` folder next to
-   Rivers 5.0.2.
+1. Download `riverfeatures_1.0.0.zip` from [Releases](https://github.com/ChichBleD2/quasimorbhoduck/releases) and put
+   the zip itself (do not unpack it) into your `Mods` folder next to Rivers 5.0.2.
 2. Create a **new world** (or travel to land that has not been generated yet). Nothing changes in existing chunks.
 3. Optional: on the *Rivers & Lakes* tab of the world-creation screen, pick river length, deltas, oxbows, dry rivers,
    source lakes, lake shapes and swamps for that world.
@@ -45,13 +45,12 @@ Only one copy may be installed: do not keep an unpacked folder of the mod next t
 - **Dry rivers** (wadis), likelier where rainfall is low; **calm headwaters** whose flow speeds up downstream.
 
 **Terrain pass**
-- **Swamps** on low, flat, rainy ground: shallow water pockets, peat and marsh plants.
+- **Swamps** on low, flat, rainy ground: shallow water pockets, peat and marsh plants. Their outlines are noise-shaped
+  (`SwampEdgeNoise`), so patches are lobed and their edges wander instead of forming circles or straight bands.
 - **Delta banks:** bank material (sand, mud, gravel, rock) and plants matching each delta's character.
 - **Structure check:** ruins, BetterRuins buildings and trader camps are not placed in water, half-submerged, or on
   islands and spits. A building on a river bank or shore is fine.
 
-**Not in 1.0.0:** plain standalone lakes are deferred (switched off, code kept; `PlainLakes` in the lakes config), and
-erosion was removed.
 
 ## Settings
 
@@ -83,15 +82,23 @@ All need the `controlserver` privilege.
 | `/riverfeatures show \| set \| reload` | Show or change `riverfeatures-lakes.json`. |
 | `/rfprobe [radius]` | Read-only diagnostics of the ground and water around you. |
 
-The server log ends each session with two summary lines (rivers, deltas by type and look, oxbows, traces, source-lake
-shapes, trims, structure vetoes).
+The server log ends each session with summary lines (rivers, deltas by type and look, oxbows, traces, source-lake
+shapes, trims, structure vetoes, Rivers regions built and any that failed).
 
 ## Compatibility
 
 - **Rivers 5.0.2** is required. If Rivers' internals do not match (another Rivers version), the river network part stays
   off with one log line and Rivers runs unchanged.
-- **Rivers Extended:** if installed, River Features makes no deltas and leaves river mouths alone (its estuaries shape
-  them); everything else stays on.
+- **Rivers Extended** (checked against 0.1.0): if installed, its estuaries shape each river's own mouth, so River Features
+  leaves mouth depth alone there; River Features deltas stay on beside them (`DeltasWithRiversExtended`, default true).
+  - Rivers Extended's estuary extension takes every unparented river node for a mouth, which would include River
+    Features' oxbows, traces and delta channels. River Features patches that one method so it skips its own chains; the
+    startup log says so, or warns if the method is not found in a different version.
+  - If a Rivers region fails to build (its rivers would be missing), the error is logged once.
+  - The shutdown log counts regions built, regions with no rivers, failed builds, and estuaries skipped on River
+    Features' chains.
+  - Note: Rivers Extended's *RainfallSpawn* multiplies the river spawn chance by a rainfall curve that is 0 below
+    rainfall 0.2 (`riversextended.json`), so dry regions get no rivers by its own design.
 - **Continental Worlds** works with it but is not needed; without it the game's own ocean map is used to find coasts.
 - **Plains and Valleys** (1.0.13) is supported. It adds landforms by JSON patch, and River Features reads the game's
   landform list after patches, so its flatlands, wetlands, islands and mountains go through the same terrain checks as
@@ -133,9 +140,10 @@ Layout: `src/Rivers/` is the river network part (namespace `RiverFeatures.Rivers
 
 ## Feedback
 
-Please [open an issue](https://github.com/ChichBleD2/quasimorbhoduck/issues) with: what you saw, the block coordinates (`/rffind` prints them), the world seed if you can share
+Please [open an issue](https://github.com/ChichBleD2/quasimorbhoduck/issues) with: what you saw, the block coordinates
+(`/rffind` prints them), the world seed if you can share
 it, your mod list, and whether the world was new. The `[RiverFeatures]` lines of `server-main.log` help a lot.
 
-What changed in each release: [CHANGELOG.md](CHANGELOG.md). Background: [docs/HISTORY.md](docs/HISTORY.md) is the development
-log (flight tests and fixes),
-[docs/RIVER_NETWORK_NOTES.md](docs/RIVER_NETWORK_NOTES.md) early research notes on how Rivers builds its networks.
+What changed in each release: [CHANGELOG.md](CHANGELOG.md). Background: [docs/HISTORY.md](docs/HISTORY.md) is the
+development log (flight tests and fixes), and
+[docs/RIVER_NETWORK_NOTES.md](docs/RIVER_NETWORK_NOTES.md) holds early research notes on how Rivers builds its networks.

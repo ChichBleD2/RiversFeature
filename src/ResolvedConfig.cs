@@ -25,6 +25,7 @@ namespace RiverFeatures
         public int RuinMargin { get; init; }
         public double SwampWaterCoverage { get; init; }
         public double SwampMinRain { get; init; }
+        public double SwampEdgeNoise { get; init; }
         public int MaxRiseAboveSea { get; init; }
         public double MaxSlope { get; init; }
         public int MaxCut { get; init; }

@@ -50,6 +50,8 @@ namespace RiverFeatures
         public int RuinMargin = 12;
         public double SwampWaterCoverage = 0.35;
         public double SwampMinRain = 0.45;
+        /// <summary>How irregular swamp outlines are (0..1): warps the swamp noise and makes edges wander along rivers, coast and slopes (SwampEdges). 0 = the old round, straight-edged shapes.</summary>
+        public double SwampEdgeNoise = 0.6;
         public int MaxRiseAboveSea = 12;
         public double MaxSlope = 1.0;
         public int MaxCut = 5;
@@ -108,6 +110,7 @@ namespace RiverFeatures
             ReadInt(o, nameof(RuinMargin), ref cfg.RuinMargin, log);
             ReadDouble(o, nameof(SwampWaterCoverage), ref cfg.SwampWaterCoverage, log);
             ReadDouble(o, nameof(SwampMinRain), ref cfg.SwampMinRain, log);
+            ReadDouble(o, nameof(SwampEdgeNoise), ref cfg.SwampEdgeNoise, log);
             ReadInt(o, nameof(MaxRiseAboveSea), ref cfg.MaxRiseAboveSea, log);
             ReadDouble(o, nameof(MaxSlope), ref cfg.MaxSlope, log);
             ReadInt(o, nameof(MaxCut), ref cfg.MaxCut, log);
@@ -195,6 +198,7 @@ namespace RiverFeatures
             ClampI(ref RuinMargin, 0, 100, d.RuinMargin, nameof(RuinMargin), log);
             ClampD(ref SwampWaterCoverage, 0.05, 0.9, d.SwampWaterCoverage, nameof(SwampWaterCoverage), log);
             ClampD(ref SwampMinRain, 0, 1, d.SwampMinRain, nameof(SwampMinRain), log);
+            ClampD(ref SwampEdgeNoise, 0, 1, d.SwampEdgeNoise, nameof(SwampEdgeNoise), log);
             ClampI(ref MaxRiseAboveSea, 0, 64, d.MaxRiseAboveSea, nameof(MaxRiseAboveSea), log);
             ClampD(ref MaxSlope, 0.1, 4, d.MaxSlope, nameof(MaxSlope), log);
             ClampI(ref MaxCut, 0, 32, d.MaxCut, nameof(MaxCut), log);
@@ -275,6 +279,7 @@ namespace RiverFeatures
                 RuinMargin = s.Scale(c.RuinMargin),
                 SwampWaterCoverage = c.SwampWaterCoverage,
                 SwampMinRain = c.SwampMinRain,
+                SwampEdgeNoise = c.SwampEdgeNoise,
                 MaxRiseAboveSea = rise,
                 MaxSlope = c.MaxSlope,
                 MaxCut = s.Scale(c.MaxCut),

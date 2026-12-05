@@ -63,6 +63,7 @@ namespace RiverFeatures.Rivers
             statLakes = statLakeMissed = statLakeShapes0 = statLakeShapes1 = statLakeShapes2 = statLakeShapes3 = statLakeShapes4 = 0;
             statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
+            statRegions = statEmptyRegions = statRegionErrors = statRextSkipped = 0; zonesErrorLogged = 0;
             Array.Clear(statDeltaLooks, 0, statDeltaLooks.Length);
             errorLogged = 0; lakeShapesOff = false;
             regionsBuilt.Clear();
@@ -89,7 +90,9 @@ namespace RiverFeatures.Rivers
                 if (api.ModLoader.IsModEnabled("riversextended"))
                 {
                     rextActive = true;
-                    api.Logger.Notification("[RiverFeatures] {0}", "Rivers Extended is installed: its estuaries shape the river mouths, so River Features makes no deltas and leaves mouth depth alone (hierarchy, length, oxbows, dry rivers, headwaters and all lake features stay on).");
+                    api.Logger.Notification("[RiverFeatures] {0}", "Rivers Extended is installed: its estuaries shape the river mouths, so River Features leaves mouth depth alone; "
+                        + (cfg.DeltasWithRiversExtended ? "River Features deltas stay on beside its estuaries (DeltasWithRiversExtended)" : "River Features makes no deltas (DeltasWithRiversExtended false)")
+                        + ". Hierarchy, length, oxbows, traces, dry rivers, headwaters and source lakes stay on.");
                 }
             }
             catch (Exception) { }
@@ -144,6 +147,7 @@ namespace RiverFeatures.Rivers
                 try { harmony?.UnpatchAll(HarmonyId); } catch (Exception) { }
                 return;
             }
+            if (rextActive) PatchRiversExtended(api);
             api.Event.InitWorldGenerator(() =>
             {
                 seed = api.WorldManager.Seed;
@@ -162,6 +166,9 @@ namespace RiverFeatures.Rivers
                 }
                 catch (Exception) { oceanThreshold = RiverNet.OceanMapThreshold(30, 256); }
             }, "standard");
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "Rivers regions this session: built " + statRegions
+                + ", with no rivers " + statEmptyRegions + " (inland or no coast, or no spawn roll hit), failed to build " + statRegionErrors
+                + (rextActive ? "; Rivers Extended estuaries skipped on River Features' own chains " + statRextSkipped : "") + "."));
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () =>
                 api.Logger.Notification("[RiverFeatures] stage 2 this session: deltas by look sandy/marshy/overgrown/dry/intermittent/rocky {0}, dry delta channels {1}, deltas with bank character {2}; traces of the past dry channel/backwater/pocket {3}/{4}/{5}; climate from {6} (influence {7}); tributary nodes cut back where they crowded another channel {8}; delta channels placed {9} of {10} rolled.",
                     string.Join("/", statDeltaLooks), statDeltaDryChannels, DeltaZones.Count, statTraceChannel, statTraceBackwater, statTracePocket,
@@ -190,8 +197,14 @@ namespace RiverFeatures.Rivers
         // ---------------------------------------------------------------- patches
 
         /// <summary>Sets maxNodes from MaxRiverLengthBlocks on the region's config (and Rivers' loaded config), once per config object.</summary>
-        public static void ZonesPrefix(object __instance)
+        /// <summary>Per-thread region state saved by ZonesPrefix and restored by ZonesFinalizer (a region built inside another's build).</summary>
+        public sealed class ZoneState { public object Region; public bool Repeat; }
+
+        public static void ZonesPrefix(object __instance, out ZoneState __state)
         {
+            // Saved so a region built while another is being built on this thread (Rivers Extended's cross-region sampling can
+            // ask for a neighbour region) does not leave the outer build without its region when the inner one finishes.
+            __state = new ZoneState { Region = currentRegion, Repeat = repeatBuild };
             currentRegion = __instance;
             repeatBuild = false;
             if (disabled) return;
@@ -301,13 +314,103 @@ namespace RiverFeatures.Rivers
 
         static volatile bool lakeShapesOff;
 
-        public static Exception ZonesFinalizer(Exception __exception)
+        public static Exception ZonesFinalizer(object __instance, Exception __exception, ZoneState __state)
         {
-            currentRegion = null;
-            repeatBuild = false;
-            terrain?.ClearCache();
+            bool repeat = repeatBuild;
+            currentRegion = __state?.Region;
+            repeatBuild = __state?.Repeat ?? false;
+            if (__state?.Region == null) terrain?.ClearCache();
+            // A Rivers region whose build throws comes back without rivers; with Rivers Extended that looked like "no rivers at
+            // all". Say so once, with the error, instead of passing it on silently (the exception itself still propagates).
+            if (__exception != null)
+            {
+                Interlocked.Increment(ref statRegionErrors);
+                if (Interlocked.Exchange(ref zonesErrorLogged, 1) == 0)
+                    sapi?.Logger.Error("[RiverFeatures] {0}", "a Rivers region failed to build (its rivers are missing)" + (rextActive ? ", with Rivers Extended active" : "")
+                        + "; logged once, later failures are counted in the shutdown line: " + __exception);
+            }
+            else if (!repeat && !disabled && rv != null)
+            {
+                try
+                {
+                    CountOnceAfter(ref statRegions);
+                    if (rv.RegionRivers?.GetValue(__instance) is ICollection rs && rs.Count == 0) CountOnceAfter(ref statEmptyRegions);
+                }
+                catch (Exception) { }
+            }
             return __exception;
         }
+
+        // ---------------------------------------------------------------- Rivers Extended compatibility
+
+        /// <summary>River nodes River Features added (delta channels, oxbows, traces); weak, so rebuilt regions can be collected.</summary>
+        static readonly ConditionalWeakTable<object, object> ownNodes = new ConditionalWeakTable<object, object>();
+        static readonly object ownMark = new object();
+
+        public static void MarkOwn(object node) { if (node != null) ownNodes.AddOrUpdate(node, ownMark); }
+
+        /// <summary>Whether a node was added by River Features.</summary>
+        public static bool IsOwn(object node) => node != null && ownNodes.TryGetValue(node, out _);
+
+        /// <summary>
+        /// Pure decision for <see cref="RextMouthPrefix"/>: skip the call when any argument is a node River Features added.
+        /// Rivers Extended's estuary extension (EstuaryExtensionPatch.TryExtendMouth, read from its IL) takes every river node
+        /// with no parent node and no parent segment for a river mouth and extends it toward the sea by up to 144 blocks at 1.35x
+        /// width. River Features' oxbows, traces and delta channels are such unparented chains, so without this each of them
+        /// would get a false "estuary".
+        /// </summary>
+        public static bool ShouldSkipMouth(object[] args, System.Func<object, bool> isOwn)
+        {
+            if (args == null || isOwn == null) return false;
+            foreach (var a in args) if (a != null && isOwn(a)) return true;
+            return false;
+        }
+
+        /// <summary>Harmony prefix on Rivers Extended's TryExtendMouth: not for River Features' own nodes (returns false = not extended).</summary>
+        public static bool RextMouthPrefix(object[] __args, ref bool __result)
+        {
+            try
+            {
+                if (!ShouldSkipMouth(__args, IsOwn)) return true;
+                Interlocked.Increment(ref statRextSkipped);
+                __result = false;
+                return false;
+            }
+            catch (Exception) { return true; }
+        }
+
+        /// <summary>
+        /// When Rivers Extended is loaded: patch its estuary extension so it leaves River Features' own chains alone. A missing
+        /// or changed method is one clear warning (River Features keeps working; only the false estuaries may appear).
+        /// </summary>
+        void PatchRiversExtended(ICoreServerAPI api)
+        {
+            try
+            {
+                var rext = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "RiversExtended");
+                var t = rext?.GetType("RainRiverPatch.EstuaryExtensionPatch");
+                var m = t?.GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    .FirstOrDefault(x => x.Name == "TryExtendMouth" && x.ReturnType == typeof(bool));
+                if (m == null)
+                {
+                    api.Logger.Warning("[RiverFeatures] {0}", "Rivers Extended is installed but its estuary extension (RainRiverPatch.EstuaryExtensionPatch.TryExtendMouth) was not found"
+                        + (rext == null ? " (assembly RiversExtended not loaded)" : "") + "; this River Features version was checked against Rivers Extended 0.1.0. Its estuaries may also extend River Features' oxbows and traces; set EstuaryExtension.Enabled false in riversextended.json if they look wrong.");
+                    return;
+                }
+                harmony.Patch(m, prefix: new HarmonyMethod(typeof(RiverHierarchySystem), nameof(RextMouthPrefix)));
+                api.Logger.Notification("[RiverFeatures] {0}", "Rivers Extended compatibility: its estuary extension now skips River Features' oxbows, traces and delta channels (they are not river mouths).");
+            }
+            catch (Exception e)
+            {
+                api.Logger.Warning("[RiverFeatures] {0}", "could not adapt to Rivers Extended's estuary extension (" + e.Message + "); River Features keeps working, but Rivers Extended may extend its oxbows and traces like river mouths.");
+            }
+        }
+
+        /// <summary>A session counter outside the build's repeat check (the finalizer already decided it is a first build).</summary>
+        static void CountOnceAfter(ref long counter) => Interlocked.Increment(ref counter);
+
+        static long statRegions, statEmptyRegions, statRegionErrors, statRextSkipped;
+        static int zonesErrorLogged;
 
         /// <summary>The terrain estimate, bound once the world generator is initialised; null (one log line) when unavailable.</summary>
         static GameTerrain BindTerrain()
@@ -501,13 +604,18 @@ namespace RiverFeatures.Rivers
                 }
 
                 // Features this postfix adds to the river (delta channels, oxbows, traces), Rivers-local: later ones keep clear of them.
+                int firstAdded = nodes.Count;   // nodes from here on are River Features' own (marked at the end)
                 var extras = new List<LakeShapes.Obstacle>();
 
                 // Deltas at the mouth(s).
                 for (int i = 0; i < net.Count; i++)
                 {
                     var m = net[i];
-                    if (m.Parent >= 0 || m.IsLake || dry[i] || rextActive) continue;
+                    if (m.Parent >= 0 || m.IsLake || dry[i]) continue;
+                    // Rivers Extended: its estuary extension owns the river's own mouth (a new node carved out into the sea), so
+                    // River Features' mouth fade is left out below; deltas stay on (DeltasWithRiversExtended). Their channels are
+                    // separate chains marked as River Features' own, which Rivers Extended's estuaries skip (RextMouthPrefix).
+                    if (rextActive && !cfg.DeltasWithRiversExtended) continue;
                     long mx = (long)m.Start.X, mz = (long)m.Start.Z;
                     // Flight test 7: deltas on land at the coast (ocean map), not fanned out at sea from Rivers' offshore mouth.
                     if (gt == null || !gt.HasOcean) { CountOnce(ref statDeltaNoOcean); continue; }
@@ -515,9 +623,9 @@ namespace RiverFeatures.Rivers
                     // Flight test 10: river mouths fade out at the coast. Rivers carves every channel column to the same depth, also
                     // out on the shelf; capping the bank factor seaward of the coast (DryChannels, the hook Rivers' terrain really
                     // calls) to a cut that ends at sea level leaves the sea floor alone, with full depth again at the coast.
-                    if (dryOn && cfg.MouthShallowRange > 0)
+                    if (dryOn && cfg.MouthShallowRange > 0 && double.IsNaN(mouthBankMax)) mouthBankMax = MouthBankCap(loaded);   // also for delta channel ends
+                    if (dryOn && cfg.MouthShallowRange > 0 && !rextActive)
                     {
-                        if (double.IsNaN(mouthBankMax)) mouthBankMax = MouthBankCap(loaded);
                         var cst = RiverNet.FindCoast(net, h, i, q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold);
                         if (cst != null)
                         {
@@ -740,6 +848,10 @@ namespace RiverFeatures.Rivers
                         if (!double.IsNaN(origin.X)) LogOnce(origin.X + mid.X, origin.Z + mid.Z, "trace-" + t.Kind.ToString().ToLowerInvariant());
                     }
                 }
+
+                // Every node this postfix added (delta channels, oxbows, traces) is marked as River Features' own, so Rivers
+                // Extended's estuary extension does not take these unparented chains for river mouths (RextMouthPrefix).
+                for (int k = firstAdded; k < nodes.Count; k++) MarkOwn(nodes[k]);
 
                 // Flight test 16: every channel of this river (with its deltas, oxbows and traces) into the world river index,
                 // which lakes from lakes.json keep their distance from.

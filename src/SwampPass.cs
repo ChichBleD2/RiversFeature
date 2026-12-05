@@ -57,7 +57,7 @@ namespace RiverFeatures
             bool any = false;
             for (int z = 0; z < N && !any; z++)
                 for (int x = 0; x < N; x++)
-                    if (c.SwampMask.Covers(bx + x, bz + z, c.SwampThreshold)) { any = true; break; }
+                    if (InMaskAt(c, bx + x, bz + z)) { any = true; break; }
             if (!any) return 0;
 
             // 2. Locked columns on -(fm+1)..32+fm: outside the mask, or Locked (rules below). The fade by exact distance to
@@ -72,7 +72,7 @@ namespace RiverFeatures
                 for (int lx = -lr; lx < N + lr; lx++)
                 {
                     int li = (lz + lr) * ls + (lx + lr);
-                    inMask[li] = c.SwampMask.Covers(bx + lx, bz + lz, c.SwampThreshold);
+                    inMask[li] = InMaskAt(c, bx + lx, bz + lz);
                     locked[li] = !inMask[li] || Locked(c, raw, ocean, lx, lz);
                 }
             bool IsLocked(int lx, int lz) => locked[(lz + lr) * ls + (lx + lr)];
@@ -92,7 +92,9 @@ namespace RiverFeatures
                     int s = hg.Raw(lx, lz);
                     raw0[wi] = s; low[wi] = s; minFinal[wi] = s;
                     if (s < 0) continue;
-                    double lockFade = WaterRules.LockFade(isLocked, lx, lz, fm); // 0 when locked or outside the mask
+                    // 0 when locked or outside the mask; the edge inset (SwampEdges) makes the edge wander instead of running parallel
+                    // to a river band, the coast or a slope line. World noise only, so every chunk agrees on this column.
+                    double lockFade = SwampEdges.Shape(WaterRules.LockFade(isLocked, lx, lz, fm), SwampEdges.Inset(c.Seed, bx + lx, bz + lz, cfg.SwampEdgeNoise));
                     if (lockFade <= 0) continue;
                     // Lowest final surface any chunk can give this column (rain weight <= 1 only lowers the cut).
                     minFinal[wi] = WaterRules.SwampLowest(s, target, cutMax, lockFade);
@@ -222,6 +224,13 @@ namespace RiverFeatures
                 }
             c.Stats.SwampColumns += changed;
             return changed;
+        }
+
+        /// <summary>Whether the swamp mask covers world column (wx, wz), sampled at its warped point (SwampEdges.Warp).</summary>
+        static bool InMaskAt(ChunkCtx c, int wx, int wz)
+        {
+            var (px, pz) = SwampEdges.Warp(c.Seed, wx, wz, c.Cfg.SwampEdgeNoise);
+            return c.SwampMask.Covers(px, pz, c.SwampThreshold);
         }
 
         static SwampNeighbour Nb(HeightGrid hg, int[] final, int[] minFinal, bool[] pocketCapable, int lx, int lz)

@@ -12,6 +12,7 @@ river network part off. World-creation settings (`rh*` in worldconfig) override 
 | Key | Default | Range | Meaning |
 |---|---|---|---|
 | `Enabled` | true | | Master switch for the river network part. |
+| `ConfigVersion` | 8 | do not edit | File format version; the mod adds new keys on upgrade. |
 | `MaxRiverLengthBlocks` | 10000 | 0..30000 | Growth cap for the main stem (sets Rivers' maxNodes in memory), not a target: rivers usually top out around 10000 to 11000 even at higher values. 0 = Rivers' own length (about 5000). |
 | `MaxNodesPerRiver` | 900 | 50..5000 | Safety cap on nodes per river. |
 | `SourceLakeChance` | -1 | -1 or 0..1 | Chance of a lake at a river's source. -1 = Rivers' `lakeChance`. |
@@ -35,6 +36,7 @@ river network part off. World-creation settings (`rh*` in worldconfig) override 
 | `MouthFadeBlocks` | 40 | 8..200 | Length of the mouth fade past the coast. |
 | `DeltaScaleMin` / `DeltaScaleMax` | 0.6 / 1.6 | 0.3..2.5 | Delta size range. |
 | `DeltaSurface` | true | | Delta bank material and plants in the chunk pass. |
+| `DeltasWithRiversExtended` | true | | With Rivers Extended installed: still make River Features deltas beside its estuaries. River Features' mouth fade (`MouthShallowRange`) stays off then, because Rivers Extended's estuary shapes the river's own mouth. |
 | `ClimateInfluence` | 0.7 | 0..1 | How strongly climate leans delta looks and trace kinds (not dry rivers). |
 | `OxbowChance` | 0.65 | 0..1 | Oxbow chance per eligible bend. |
 | `OxbowMinBendDegrees` | 12 | 1..170 | Least turn at a bend. |
@@ -78,6 +80,7 @@ Block distances and heights are for a 256-high world; at startup they are scaled
 | `RuinMargin` | 12 | 0..100 | Margin left untouched around every worldgen structure (ruins etc.); one block more on the +X/+Z sides (the structure box's max is exclusive). | height |
 | `SwampWaterCoverage` | 0.35 | 0.05..0.9 | Share of swamp ground that gets water pockets. | none |
 | `SwampMinRain` | 0.45 | 0..1 | Minimum climate rainfall for a swamp (ramps in over 0.05). | none |
+| `SwampEdgeNoise` | 0.6 | 0..1 | How irregular swamp outlines are: warps the swamp noise (no round blobs) and makes edges wander along rivers, coast and slopes (no straight bands). Only shrinks swamps, never adds ground. 0 = the old shapes. | none |
 | `MaxRiseAboveSea` | 12 | 0..64 | Lakes and swamps act only up to this many blocks above sea level. | height |
 | `MaxSlope` | 1.0 | 0.1..4 | Steepest ground (blocks of height per block) lakes and swamps will touch. | none |
 | `MaxCut` | 5 | 0..32 | Deepest lake carve **below the water level** (a bank column up to `MaxCut` - `LakeMinDepth` above the water loses that much more); shore easing and bed smoothing never cut more than this from a column's own surface. Swamps use ceil(this / 2). | height |

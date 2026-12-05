@@ -67,6 +67,19 @@ namespace RiverFeatures.Tests.Rivers
         }
 
         [Fact]
+        public void Keys_of_the_removed_flow_through_lakes_are_dropped_from_the_rivers_config()
+        {
+            // A config written while the experiment existed: its keys go, a genuinely unknown key stays.
+            var cfg = Newtonsoft.Json.JsonConvert.DeserializeObject<HierarchyConfig>(
+                "{ \"FlowThroughLakes\": true, \"LakeLinkMaxLength\": 600, \"LakeLinkMaxRise\": 10, \"LakeLinkSourceLakes\": false, \"LakeLinksPerRiver\": 2, \"LakeLinkLandformWater\": false, \"SomeFutureKey\": 7 }");
+            cfg.Sanitize();
+            var back = Newtonsoft.Json.JsonConvert.SerializeObject(cfg);
+            foreach (var k in HierarchyConfig.RemovedKeys) Assert.DoesNotContain("\"" + k + "\"", back);
+            Assert.Contains("\"SomeFutureKey\":7", back);
+            Assert.Null(typeof(HierarchyConfig).Assembly.GetType("RiverFeatures.Rivers.LakeLinks"));
+        }
+
+        [Fact]
         public void Setting_the_removed_river_lake_chance_is_refused()
         {
             Assert.False(ConfigEdit.TrySet(new TerrainWatersConfig(), "RiverLakeChance", "0.4", out var result, out var msg));
