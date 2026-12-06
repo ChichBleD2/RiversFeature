@@ -26,6 +26,7 @@ $entries = @{
     'modinfo.json'     = Join-Path $root 'modinfo.json'
     'worldconfig.json' = Join-Path $root 'worldconfig.json'
 }
+if (Test-Path (Join-Path $root 'modicon.png')) { $entries['modicon.png'] = Join-Path $root 'modicon.png' }   # the mod list icon
 Get-ChildItem (Join-Path $root 'assets') -Recurse -File | ForEach-Object {
     $entries[($_.FullName.Substring($root.Length + 1) -replace '\\', '/')] = $_.FullName
 }
