@@ -18,7 +18,7 @@ namespace RiverFeatures
         public double RiverSpawnChance = -1;
         /// <summary>
         /// Plain lakes (the lake features of this file: LakeChance, LakeMaxRadius, LakeMinDepth, LakeMinArea, LakeRiverGap,
-        /// shore easing). Deferred for 1.0.0: false = no plain lakes are planned at all, and the lake keys below are kept
+        /// shore easing). Deferred for 1.0.1: false = no plain lakes are planned at all, and the lake keys below are kept
         /// but unused. Source lakes (river network, riverfeatures-rivers.json) and swamps do not depend on this.
         /// </summary>
         public bool PlainLakes = false;
@@ -123,7 +123,7 @@ namespace RiverFeatures
             var unknown = UnknownKeys(o);
             if (unknown.Count > 0) log?.Invoke(UnknownKeysNote(unknown));
             var removed = o.Properties().Select(p => p.Name).Where(n => Array.IndexOf(RemovedKeys, n) >= 0).ToList();
-            if (removed.Count > 0) log?.Invoke("removed setting(s) dropped from the file: " + string.Join(", ", removed) + " (erosion was removed in 1.0.0)");
+            if (removed.Count > 0) log?.Invoke("removed setting(s) dropped from the file: " + string.Join(", ", removed) + " (erosion was removed in 1.0.1)");
 
             cfg.Sanitize(log);
             return cfg;
@@ -144,7 +144,7 @@ namespace RiverFeatures
         }
 
         /// <summary>
-        /// Keys of features removed from the mod (erosion, 1.0.0). Not "unknown": they are dropped from the file at the next
+        /// Keys of features removed from the mod (erosion, 1.0.1). Not "unknown": they are dropped from the file at the next
         /// rewrite with one log line, instead of being kept and warned about forever.
         /// </summary>
         public static readonly string[] RemovedKeys = { "Erosion", "ErosionStrength", "ErosionMaxCut", "ErosionMinSlope" };
@@ -219,7 +219,7 @@ namespace RiverFeatures
         };
 
         /// <summary>Still read (so a world made with them keeps its value) but not offered on the world-creation screen: plain
-        /// lakes are deferred for 1.0.0, so twLakeChance would do nothing. Put it back in worldconfig.json with PlainLakes.</summary>
+        /// lakes are deferred for 1.0.1, so twLakeChance would do nothing. Put it back in worldconfig.json with PlainLakes.</summary>
         public static readonly string[] HiddenWorldSettings =
         {
             "twLakeChance",

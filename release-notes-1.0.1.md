@@ -1,4 +1,4 @@
-# River Features 1.0.0: deltas, oxbows, source lakes and more for Rivers
+# River Features 1.0.1: deltas, oxbows, source lakes and more for Rivers
 
 **River Features** is a server-side add-on for the **Rivers** mod (5.0.2) on Vintage Story **1.22.7**. It reshapes
 Rivers' river networks before the terrain is carved, and adds a few water features that fit them. This is the first
@@ -52,14 +52,14 @@ and critique are very welcome.
 
 ## Install
 1. Install **Rivers 5.0.2**.
-2. Download `riverfeatures_1.0.0.zip` and put the zip (do not unpack it) into your `Mods` folder.
+2. Download `riverfeatures_1.0.1.zip` and put the zip (do not unpack it) into your `Mods` folder.
 3. Start a **new world**, or explore land that hasn't been generated yet. Existing chunks are not changed.
 
 ## Known limitations
 - Very long rivers are rare: River length is only a cap.
 - Delta channels are not checked against other rivers, so on crowded coasts features can come close.
 - `/rffind` only knows features from regions built in the current session.
-- Plain standalone lakes are switched off in 1.0.0, and there is no erosion.
+- Plain standalone lakes are switched off in 1.0.1, and there is no erosion.
 - Tested on singleplayer worlds only.
 
 ## Feedback

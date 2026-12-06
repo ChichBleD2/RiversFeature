@@ -3,7 +3,7 @@ using Xunit;
 
 namespace RiverFeatures.Tests
 {
-    /// <summary>1.0.0: plain lakes (lakes config) are deferred behind PlainLakes; source lakes and swamps do not depend on it.</summary>
+    /// <summary>1.0.1: plain lakes (lakes config) are deferred behind PlainLakes; source lakes and swamps do not depend on it.</summary>
     public class PlainLakesTests
     {
         static readonly WorldScale W = new WorldScale(256, 110, 1.0);

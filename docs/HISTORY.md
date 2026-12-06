@@ -1,7 +1,7 @@
 # River Features: development history
 
-> This build was called **2.0.0** throughout development and is published as **1.0.0**; every "2.0.0" below means
-> the 1.0.0 release. These notes are kept as written during development: flight-test reports (coordinates are from the
+> This build was called **2.0.0** throughout development and is published as **1.0.1**; every "2.0.0" below means
+> the 1.0.1 release. These notes are kept as written during development: flight-test reports (coordinates are from the
 > developer's test worlds), the fixes they led to, and two archived reference parts from before the two earlier
 > prototypes were merged. Where anything here disagrees with README.md or docs/CONFIG.md, those are right.
 

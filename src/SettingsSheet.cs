@@ -24,7 +24,7 @@ namespace RiverFeatures
         public static readonly Dictionary<string, Entry> Lakes = new Dictionary<string, Entry>
         {
             ["Enabled"] = new("true/false", "Master switch for the terrain pass (swamps, plain lakes, delta banks)."),
-            ["PlainLakes"] = new("true/false", "Plain (standalone) lakes. Deferred in 1.0.0: false = none; every Lake* key below then does nothing. Source lakes are in the rivers file."),
+            ["PlainLakes"] = new("true/false", "Plain (standalone) lakes. Deferred in 1.0.1: false = none; every Lake* key below then does nothing. Source lakes are in the rivers file."),
             ["SwampChance"] = new("0..1", "Share of the map the swamp noise covers (visible swamp is less: low, flat, rainy ground only). World setting Swamps overrides it."),
             ["SwampWaterCoverage"] = new("0.05..0.9", "Share of swamp ground that gets shallow water pockets."),
             ["SwampMinRain"] = new("0..1", "Least climate rainfall for a swamp."),
@@ -121,7 +121,7 @@ namespace RiverFeatures
         public static string Build(TerrainWatersConfig lakes, HierarchyConfig rivers)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("River Features 1.0.0 settings reference (rewritten at every server start; editing THIS file changes nothing).");
+            sb.AppendLine("River Features 1.0.1 settings reference (rewritten at every server start; editing THIS file changes nothing).");
             sb.AppendLine("Edit the numbers in the two JSON files next to it, then restart the server (or /riverfeatures reload for the lakes file).");
             sb.AppendLine("Changes apply to newly generated chunks only. A world-creation setting other than 'Default' overrides its key for that world.");
             sb.AppendLine("Out-of-range values are clamped at load, a value that is not a number falls back to the default; the server log names both.");

@@ -5,7 +5,7 @@ carved: longer rivers with a main stem and narrower tributaries, deltas at the c
 traces of old channels, dry riverbeds and calm headwaters. A small terrain pass adds swamps and gives delta banks their
 material and plants.
 
-**Version 1.0.0, a baseline for testing and feedback.** It has been flown in test worlds and has 194 unit tests, but
+**Version 1.0.1, a baseline for testing and feedback.** It has been flown in test worlds and has 194 unit tests, but
 it has not been tried widely. Bug reports, screenshots with coordinates, and critique are welcome (see [Feedback](#feedback)).
 
 | | |
@@ -17,7 +17,7 @@ it has not been tried widely. Bug reports, screenshots with coordinates, and cri
 
 ## Install
 
-1. Download `riverfeatures_1.0.0.zip` from [Releases](https://github.com/ChichBleD2/RiversFeature/releases) and put
+1. Download `riverfeatures_1.0.1.zip` from [Releases](https://github.com/ChichBleD2/RiversFeature/releases) and put
    the zip itself (do not unpack it) into your `Mods` folder next to Rivers 5.0.2.
 2. Create a **new world** (or travel to land that has not been generated yet). Nothing changes in existing chunks.
 3. Optional: on the *Rivers & Lakes* tab of the world-creation screen, pick river length, deltas, oxbows, dry rivers,

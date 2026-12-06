@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 (2026-12-05): first public release
+## 1.0.1 (2026-12-05): first public release
 
 First public release of River Features, an add-on for **Rivers 5.0.2** on Vintage Story **1.22.7**. Earlier development
 builds (two separate prototypes, then a merged build numbered 2.0.0 internally) were never published; their log is in

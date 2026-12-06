@@ -1,4 +1,4 @@
-# River Features 1.0.0: configuration reference
+# River Features 1.0.1: configuration reference
 
 Every key of both config files, with defaults and ranges, plus the `/riverfeatures` commands. The game also writes
 `ModConfig/riverfeatures-settings.txt` at every server start: the same keys with their current values.
@@ -67,7 +67,7 @@ Block distances and heights are for a 256-high world; at startup they are scaled
 | Key | Default | Range | Meaning | Scaling |
 |---|---|---|---|---|
 | `Enabled` | true | true/false | Master switch for swamps, plain lakes and delta banks. | none |
-| `PlainLakes` | false | true/false | **Deferred in 1.0.0.** Plain lakes (every `Lake*` key below) are planned only when true. Source lakes (`riverfeatures-rivers.json`) and swamps do not depend on it. | none |
+| `PlainLakes` | false | true/false | **Deferred in 1.0.1.** Plain lakes (every `Lake*` key below) are planned only when true. Source lakes (`riverfeatures-rivers.json`) and swamps do not depend on it. | none |
 | `RiverSpawnChance` | -1 | ignored | **No longer used** (pre-release step 2): River Features never writes another mod's config. Set `riverSpawnChance` in Rivers' own `rivers.json`. `set` refuses it. | none |
 | `LakeChance` | 0.12 | 0..1 | Share of the **map** inside active lake outlines. The ceiling (every feature active) is measured at startup from the lake shapes, about 0.07 to 0.12 depending on the seed, and printed in the `worldgen ready` line; above it nothing changes and the log says so. Water covers less than the outlines. | none |
 | `RiverLakeChance` | 0 | ignored | Removed (flow-through lakes, flight test 11). Read from old files and ignored; `set` refuses it. | none |
