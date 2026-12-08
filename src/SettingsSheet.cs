@@ -106,7 +106,7 @@ namespace RiverFeatures
             ["HeadwaterCalmBlocks"] = new("0..5000 blocks", "Flow speed ramps up from the sources over this distance."),
             ["HeadwaterMinSpeed"] = new("0.05..1", "Flow speed at the source."),
             ["TerrainNoiseShare"] = new("0..1", "How much landform noise the terrain estimate includes."),
-            ["BraidsEnabled"] = new("true/false", "Planned for 1.1 (braided reaches); no effect yet."),
+            ["BraidsEnabled"] = new("true/false", "Experimental (1.1): braided reaches with gravel bars on wide rivers in long, flat valleys (one per river at most; /rffind braid)."),
             ["RapidsEnabled"] = new("true/false", "Planned for 1.1 (rapids and riffles); no effect yet."),
             ["FansEnabled"] = new("true/false", "Planned for 1.1 (alluvial fans); no effect yet."),
             ["LagoonsEnabled"] = new("true/false", "Planned for 1.1 (coastal lagoons); no effect yet."),

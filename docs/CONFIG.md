@@ -53,7 +53,7 @@ river network part off. World-creation settings (`rh*` in worldconfig) override 
 | `HeadwaterMaxRise` / `HeadwaterMaxTrimNodes` / `HeadwaterBankMargin` | 8 / 3 / 10 | 0..200 / 0..10 / 0..64 | Source tips on ground this high above the water are trimmed (at most this many nodes). |
 | `HeadwaterCalmBlocks` / `HeadwaterMinSpeed` | 800 / 0.25 | 0..5000 / 0.05..1 | Flow speed ramps up from the sources over this distance. |
 | `TerrainNoiseShare` | 1 | 0..1 | How much landform noise the terrain estimate includes. |
-| `BraidsEnabled` | false | true/false | Braided reaches. **Planned for 1.1, no effect yet.** |
+| `BraidsEnabled` | false | true/false | **Experimental (1.1).** Braided reaches: on a wide main stem (at least 0.6 x Rivers' maxSize) crossing a long, flat valley floor (ground slope at most 0.02, 300..450 blocks, 200 blocks clear of the mouth, sources, confluences, lakes, deltas, oxbows and traces), one braid per river: 1 to 3 shallow side channels (1..2 blocks of water) split off and rejoin the stem, with gravel and sand bars between them. Logged as `braid` for `/rffind`. New chunks only. |
 | `RapidsEnabled` | false | true/false | Rapids and riffles. **Planned for 1.1, no effect yet.** |
 | `FansEnabled` | false | true/false | Alluvial fans. **Planned for 1.1, no effect yet.** |
 | `LagoonsEnabled` | false | true/false | Coastal lagoons. **Planned for 1.1, no effect yet.** |

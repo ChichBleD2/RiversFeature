@@ -3,10 +3,13 @@
 ## 1.1.0 (unreleased)
 
 ### Added
+- Braided channels on wide, flat valleys (off by default: `BraidsEnabled`). Experimental: on a wide main stem crossing
+  a long, flat valley floor, one to three shallow side channels split off and rejoin the river, with gravel and sand
+  bars between them. At most one braid per river; `/rffind braid` finds them.
 - Config flags `BraidsEnabled`, `RapidsEnabled`, `FansEnabled` and `LagoonsEnabled` in `riverfeatures-rivers.json`
-  (default `false`). They are planned for 1.1 and have no effect yet. The file format version is now 9.
-- `TerrainRules.SlopeAlong`: estimates the ground slope along a channel from the terrain estimate. It is not used by
-  world generation yet.
+  (default `false`). Rapids, fans and lagoons are planned for 1.1 and have no effect yet. The file format version is
+  now 9.
+- `TerrainRules.SlopeAlong`: estimates the ground slope along a channel from the terrain estimate (used by braids).
 
 ### Changed
 - `modinfo.json`: game dependency is now `1.22.7` (was `1.22.0`) and the author is `ChichBleD2`.

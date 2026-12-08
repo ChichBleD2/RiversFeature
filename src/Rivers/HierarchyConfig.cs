@@ -157,8 +157,8 @@ namespace RiverFeatures.Rivers
         /// <summary>Flight test 16: least land (blocks) between a tributary and any channel it is not joined to; a tributary running closer (base Rivers branches can run right beside the main stem) is cut back from there. 0 = off.</summary>
         public double BranchMinSpacing = 32;
 
-        // ---- 1.1 (planned): feature flags, read and saved but not used by world generation yet ----
-        /// <summary>Planned for 1.1: braided channel reaches. No effect yet.</summary>
+        // ---- 1.1: feature flags (BraidsEnabled is experimental; the others are read and saved but not used yet) ----
+        /// <summary>Experimental (1.1): braided reaches (Braids.Plan) with gravel bars (BraidSurface). Off by default.</summary>
         public bool BraidsEnabled = false;
         /// <summary>Planned for 1.1: rapids and riffles on steeper reaches. No effect yet.</summary>
         public bool RapidsEnabled = false;
