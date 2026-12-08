@@ -10,10 +10,15 @@
   the bed rises to one block under the water, over gentle ramps, with scattered rocks in the water and loose boulders
   on the banks. The water surface stays at sea level (Rivers places all river water there). `/rffind rapids` finds them.
 - Config flags `BraidsEnabled`, `RapidsEnabled`, `FansEnabled` and `LagoonsEnabled` in `riverfeatures-rivers.json`
-  (default `false`). Fans and lagoons are planned for 1.1 and have no effect yet. The file format version is now 9.
+  (default `false`). Fans and lagoons are planned for 1.1 and have no effect yet. The file format version is now 10.
 - `TerrainRules.SlopeAlong`: estimates the ground slope along a channel from the terrain estimate (used by braids and
   rapids).
 - `docs/CASCADES.md`: design note for waterfalls (not implemented).
+- Braid diagnostics in the shutdown log (`BraidsEnabled` only): per river, the furthest check a candidate reach passed;
+  per candidate reach, the rule that rejected it; the longest stem, widest reach and least slopes seen; braids planned
+  outside the region margin; and bar columns left alone because the ground is above or below the water band.
+- Braid tuning keys in `riverfeatures-rivers.json` (experimental, defaults unchanged): `BraidKeepClear` (200),
+  `BraidMinWidthShare` (0.6), `BraidMaxSlope` (0.02), `BraidValleyFlatWidth` (2) and `BraidMinReach` (300).
 
 ### Changed
 - Rapids: the band no longer gets a cobblestone and gravel bed across its whole width. About a third of it (25..45%)
@@ -30,6 +35,8 @@
 - Rapids dammed the river: the band's bed ended at the water surface block (sea level - 1), so the river was split into
   separate pools by a dry bar of gravel and stone. The bed now stays at least one block under the water (top block at
   sea level - 2 or lower) across the band and its ramps.
+- Braided side channels had the same off-by-one bed cap: 1-deep side channels had no water and 2-deep ones only one
+  block. They now use the rapids bed cap, so they hold 1 or 2 blocks of water as planned.
 - The 1.0.1 version bump had also relabelled 1.0.0 history. The 1.0.0 changelog heading is restored, and messages and
   notes say again that erosion was removed and plain lakes deferred in 1.0.0.
 

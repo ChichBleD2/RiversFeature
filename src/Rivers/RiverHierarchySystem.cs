@@ -63,8 +63,9 @@ namespace RiverFeatures.Rivers
             statLakes = statLakeMissed = statLakeShapes0 = statLakeShapes1 = statLakeShapes2 = statLakeShapes3 = statLakeShapes4 = 0;
             statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
-            statBraids = statBraidChannels = 0; braidsOff = false;
             statRapids = 0; rapidsOff = false;
+            statBraids = statBraidChannels = statBraidNoTerrain = statBraidOutside = 0; braidsOff = false;
+            lock (braidStatsLock) braidStats = new BraidStats();
             statRegions = statEmptyRegions = statRegionErrors = statRextSkipped = 0; zonesErrorLogged = 0;
             Array.Clear(statDeltaLooks, 0, statDeltaLooks.Length);
             errorLogged = 0; lakeShapesOff = false;
@@ -180,7 +181,9 @@ namespace RiverFeatures.Rivers
                     statRivers, statForks, statCapped, statDeltas, statDeltaChannels, statOxbows, statOxbowsMoved, statTrimmed, statSlowed, statStopped, statDeltaNoOcean, statMouthColumns, statDryNodes, statDryOxbows, statDeltaSmall, statDeltaCarving, statDeltaShallow, statLakes, statLakeShapes0 + "/" + statLakeShapes1 + "/" + statLakeShapes2 + "/" + statLakeShapes3 + "/" + statLakeShapes4, statLakeMissed, statLakeFits + "/" + statLakeVaried + "/" + statLakeShrunk + "/" + statLakePond + "/" + statLakeDropped, statOxbowsNoSpot));
             if (cfg.BraidsEnabled)
                 api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 braided reaches (experimental) this session: "
-                    + statBraids + " braids, " + statBraidChannels + " side channels" + (braidsOff ? "; switched off after an error (see above)" : "") + "."));
+                    + statBraids + " braids, " + statBraidChannels + " side channels" + (braidsOff ? "; switched off after an error (see above)" : "")
+                    + "; planned but outside the region margin " + statBraidOutside + ", rivers without a terrain estimate " + statBraidNoTerrain
+                    + "; why not: " + BraidReport() + "."));
             if (cfg.RapidsEnabled)
                 api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 rapids (experimental) this session: "
                     + statRapids + " rapids" + (!dryOn ? " (look only: Rivers' sampling hook unavailable, beds not raised)" : "") + (rapidsOff ? "; switched off after an error (see above)" : "") + "."));
@@ -859,6 +862,7 @@ namespace RiverFeatures.Rivers
 
                 // 1.1: braided reaches (BraidsEnabled, off by default). Added after every other feature, so nothing above changes;
                 // the reach keeps clear of the deltas, oxbows and traces just added.
+                if (cfg.BraidsEnabled && !braidsOff && (model == null || double.IsNaN(origin.X))) CountOnce(ref statBraidNoTerrain);
                 if (cfg.BraidsEnabled && !braidsOff && model != null && !double.IsNaN(origin.X))
                     AddBraids(__instance, nodes, net, h, dry, firstAdded, model, origin, riversMax, loaded, Inside);
 
@@ -880,8 +884,11 @@ namespace RiverFeatures.Rivers
             catch (Exception e) { Fail(e); }
         }
 
-        static long statBraids, statBraidChannels;
+        static long statBraids, statBraidChannels, statBraidNoTerrain, statBraidOutside;
         static volatile bool braidsOff;
+        /// <summary>Why braids were not placed this session (Braids.Plan diagnostics), merged per river under its own lock.</summary>
+        static BraidStats braidStats = new BraidStats();
+        static readonly object braidStatsLock = new object();
 
         /// <summary>
         /// 1.1: braided reaches on this river (Braids.Plan). Each sub-channel is one linked chain (as oxbows and delta
@@ -904,7 +911,8 @@ namespace RiverFeatures.Rivers
                     keep.Add(all[k].Start); keep.Add(all[k].End);
                     added.Add(new LakeShapes.Obstacle(all[k].Start, all[k].End, all[k].StartSize, all[k].EndSize));
                 }
-                var o = new BraidOptions();
+                var o = cfg.Braids();
+                var runStats = new BraidStats();
                 long rx = (long)net[0].Start.X, rz = (long)net[0].Start.Z;
                 double Clear(List<P2> pts, float size)
                 {
@@ -924,10 +932,11 @@ namespace RiverFeatures.Rivers
                 }
                 var braids = Braids.Plan(net, h, riversMax, o,
                     (pts, edge) => TerrainRules.SlopeAlong(pts, model, origin, edge, out double max, out _) ? max : double.NaN,
-                    Clear, keep, dry, salt => RiverNet.Hash01(seed, rx, rz, 1000 + salt));
+                    Clear, keep, dry, salt => RiverNet.Hash01(seed, rx, rz, 1000 + salt), runStats);
+                if (!repeatBuild) lock (braidStatsLock) braidStats.Merge(runStats);
                 foreach (var b in braids)
                 {
-                    if (!b.Channels.All(ch => ch.All(inside))) continue;
+                    if (!b.Channels.All(ch => ch.All(inside))) { CountOnce(ref statBraidOutside); continue; }
                     int depth = RiverNet.Hash01(seed, rx, rz, 1090) < 0.5 ? 1 : 2;
                     var info = dryOn ? new DryChannels.Info { Cap = BedBankCap(loaded, depth) } : null;
                     float speed = 1f;
@@ -1024,14 +1033,18 @@ namespace RiverFeatures.Rivers
             return boost;
         }
 
-        /// <summary>Bank factor whose carving floor is <paramref name="depthBelowSea"/> blocks below the sea: (heightBoost + depth) / (map height - sea).</summary>
-        static double BedBankCap(object riversConfig, int depthBelowSea)
+        /// <summary>
+        /// Bank-factor cap that leaves <paramref name="waterDepth"/> blocks of water over a braid side channel's bed
+        /// (Rapids.BedCap: bed top at sea - 1 - depth). Before 1.1.0-dev.2 this was (heightBoost + depth) / aboveSea, which put
+        /// the bed top one block too high: 1-deep side channels had no water and 2-deep ones only one block.
+        /// </summary>
+        static double BedBankCap(object riversConfig, int waterDepth)
         {
-            int boost = 8;
-            try { var f = riversConfig?.GetType().GetField("heightBoost"); if (f != null) boost = Convert.ToInt32(f.GetValue(riversConfig)); } catch (Exception) { }
             int above = Math.Max(1, sapi.WorldManager.MapSizeY - Vintagestory.ServerMods.TerraGenConfig.seaLevel);
-            return (boost + Math.Max(0, depthBelowSea)) / (double)above;
+            return Rapids.BedCap(HeightBoost(riversConfig), above, waterDepth);
         }
+
+        static string BraidReport() { lock (braidStatsLock) return braidStats.ToString(); }
 
         static bool InsideBy(P2 p, int regionSize, double margin) => p.X > margin && p.Z > margin && p.X < regionSize - margin && p.Z < regionSize - margin;
 
