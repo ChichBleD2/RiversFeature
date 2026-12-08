@@ -63,6 +63,7 @@ namespace RiverFeatures.Rivers
             statLakes = statLakeMissed = statLakeShapes0 = statLakeShapes1 = statLakeShapes2 = statLakeShapes3 = statLakeShapes4 = 0;
             statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
+            statBraids = statBraidChannels = 0; braidsOff = false;
             statRegions = statEmptyRegions = statRegionErrors = statRextSkipped = 0; zonesErrorLogged = 0;
             Array.Clear(statDeltaLooks, 0, statDeltaLooks.Length);
             errorLogged = 0; lakeShapesOff = false;
@@ -176,6 +177,9 @@ namespace RiverFeatures.Rivers
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () =>
                 api.Logger.Notification("[RiverFeatures] this session: rivers {0}, forks made secondary {1}, tributary nodes narrowed {2}, deltas {3} ({4} channels), oxbow lakes {5} (placed at another spot {6}, no spot on flat ground clear of other rivers and lakes {21}), headwater nodes trimmed on steep ground {7}, headwater nodes slowed {8}, rivers stopped at the node cap {9}, river mouths without an ocean map (no delta possible) {10}, river mouths faded at the coast {11}, dry river nodes {12}, dry oxbows {13}, deltas by type small/carving/shallow {14}/{15}/{16}, source lakes {17} (teardrop/oval/finger/winding/lobed {18}; not found to reshape {19}; clear of rivers as planned/other variant/shrunk/small pond/removed {20}).",
                     statRivers, statForks, statCapped, statDeltas, statDeltaChannels, statOxbows, statOxbowsMoved, statTrimmed, statSlowed, statStopped, statDeltaNoOcean, statMouthColumns, statDryNodes, statDryOxbows, statDeltaSmall, statDeltaCarving, statDeltaShallow, statLakes, statLakeShapes0 + "/" + statLakeShapes1 + "/" + statLakeShapes2 + "/" + statLakeShapes3 + "/" + statLakeShapes4, statLakeMissed, statLakeFits + "/" + statLakeVaried + "/" + statLakeShrunk + "/" + statLakePond + "/" + statLakeDropped, statOxbowsNoSpot));
+            if (cfg.BraidsEnabled)
+                api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 braided reaches (experimental) this session: "
+                    + statBraids + " braids, " + statBraidChannels + " side channels" + (braidsOff ? "; switched off after an error (see above)" : "") + "."));
             api.Logger.Notification("[RiverFeatures] active: max river length {0} blocks, tributary length share {1}, width share {2} (cap {3}), delta chance {4}, oxbow chance {5}, source lake chance {6}.",
                 cfg.MaxRiverLengthBlocks, cfg.TributaryLengthShare, cfg.TributaryWidthShare, cfg.TributaryMaxSize, cfg.DeltaChance, cfg.OxbowChance,
                 cfg.SourceLakeChance < 0 ? "Rivers' own (lakeChance in rivers.json)" : cfg.SourceLakeChance.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -849,6 +853,11 @@ namespace RiverFeatures.Rivers
                     }
                 }
 
+                // 1.1: braided reaches (BraidsEnabled, off by default). Added after every other feature, so nothing above changes;
+                // the reach keeps clear of the deltas, oxbows and traces just added.
+                if (cfg.BraidsEnabled && !braidsOff && model != null && !double.IsNaN(origin.X))
+                    AddBraids(__instance, nodes, net, h, dry, firstAdded, model, origin, riversMax, loaded, Inside);
+
                 // Every node this postfix added (delta channels, oxbows, traces) is marked as River Features' own, so Rivers
                 // Extended's estuary extension does not take these unparented chains for river mouths (RextMouthPrefix).
                 for (int k = firstAdded; k < nodes.Count; k++) MarkOwn(nodes[k]);
@@ -860,6 +869,84 @@ namespace RiverFeatures.Rivers
                         IndexOnce(origin.X + n.Start.X, origin.Z + n.Start.Z, origin.X + n.End.X, origin.Z + n.End.Z, Math.Max(n.StartSize, n.EndSize));
             }
             catch (Exception e) { Fail(e); }
+        }
+
+        static long statBraids, statBraidChannels;
+        static volatile bool braidsOff;
+
+        /// <summary>
+        /// 1.1: braided reaches on this river (Braids.Plan). Each sub-channel is one linked chain (as oxbows and delta
+        /// channels), from the reach's downstream end up to its upstream end, both on the stem, with the stem's flow speed; with
+        /// the dry-channel hook its bed is capped 1 or 2 blocks below the water (per braid), the same cap mechanism as shallow
+        /// delta channels. Isolated: a failure here switches only braids off for the session.
+        /// </summary>
+        static void AddBraids(object river, IList nodes, List<NetNode> net, Hierarchy h, bool[] dry, int firstAdded, TerrainModel model,
+            P2 origin, float riversMax, object loaded, System.Func<P2, bool> inside)
+        {
+            try
+            {
+                // Features this postfix already added (delta channels, oxbows, traces): their ends are keep-clear points and
+                // their channels obstacles.
+                var all = rv.Read(nodes);
+                var keep = new List<P2>();
+                var added = new List<LakeShapes.Obstacle>();
+                for (int k = firstAdded; k < all.Count; k++)
+                {
+                    keep.Add(all[k].Start); keep.Add(all[k].End);
+                    added.Add(new LakeShapes.Obstacle(all[k].Start, all[k].End, all[k].StartSize, all[k].EndSize));
+                }
+                var o = new BraidOptions();
+                long rx = (long)net[0].Start.X, rz = (long)net[0].Start.Z;
+                double Clear(List<P2> pts, float size)
+                {
+                    var pieces = new List<LakeShapes.Piece>();
+                    for (int k = 0; k + 1 < pts.Count; k++) pieces.Add(new LakeShapes.Piece(pts[k], pts[k + 1], size, size, k - 1));
+                    double best = double.PositiveInfinity;
+                    if (added.Count > 0) best = Math.Min(best, LakeShapes.Clearance(pieces, added, pts[0], 0));
+                    if (currentRegion != null)
+                    {
+                        var mid = pts[pts.Count / 2];
+                        var others = rv.ObstaclesNear(currentRegion, river, null, mid, 600, riversMax).Where(x => !x.Own).ToList();
+                        if (others.Count > 0) best = Math.Min(best, LakeShapes.Clearance(pieces, others, pts[0], 0));
+                        var lakes = rv.ObstaclesNear(currentRegion, null, null, mid, 600, 0f, lakesOnly: true);
+                        if (lakes.Count > 0) best = Math.Min(best, LakeShapes.Clearance(pieces, lakes, pts[0], 0));
+                    }
+                    return best;
+                }
+                var braids = Braids.Plan(net, h, riversMax, o,
+                    (pts, edge) => TerrainRules.SlopeAlong(pts, model, origin, edge, out double max, out _) ? max : double.NaN,
+                    Clear, keep, dry, salt => RiverNet.Hash01(seed, rx, rz, 1000 + salt));
+                foreach (var b in braids)
+                {
+                    if (!b.Channels.All(ch => ch.All(inside))) continue;
+                    int depth = RiverNet.Hash01(seed, rx, rz, 1090) < 0.5 ? 1 : 2;
+                    var info = dryOn ? new DryChannels.Info { Cap = BedBankCap(loaded, depth) } : null;
+                    float speed = 1f;
+                    try { speed = Convert.ToSingle(rv.NodeSpeed.GetValue(nodes[b.Nodes[0]])); } catch (Exception) { }
+                    foreach (var ch in b.Channels)
+                    {
+                        int before = nodes.Count;
+                        rv.AddChain(river, ch, b.SubSize, seed, speed);
+                        if (info != null) for (int k = before; k < nodes.Count; k++) DryChannels.Register(nodes[k], info);
+                    }
+                    CountOnce(ref statBraids); CountOnce(ref statBraidChannels, b.Channels.Count);
+                    LogOnce(origin.X + b.Mid.X, origin.Z + b.Mid.Z, "braid");
+                }
+            }
+            catch (Exception e)
+            {
+                braidsOff = true;
+                sapi?.Logger.Warning("[RiverFeatures] {0}", "braided reaches failed and are off for the rest of the session (everything else keeps working): " + e);
+            }
+        }
+
+        /// <summary>Bank factor whose carving floor is <paramref name="depthBelowSea"/> blocks below the sea: (heightBoost + depth) / (map height - sea).</summary>
+        static double BedBankCap(object riversConfig, int depthBelowSea)
+        {
+            int boost = 8;
+            try { var f = riversConfig?.GetType().GetField("heightBoost"); if (f != null) boost = Convert.ToInt32(f.GetValue(riversConfig)); } catch (Exception) { }
+            int above = Math.Max(1, sapi.WorldManager.MapSizeY - Vintagestory.ServerMods.TerraGenConfig.seaLevel);
+            return (boost + Math.Max(0, depthBelowSea)) / (double)above;
         }
 
         static bool InsideBy(P2 p, int regionSize, double margin) => p.X > margin && p.Z > margin && p.X < regionSize - margin && p.Z < regionSize - margin;
