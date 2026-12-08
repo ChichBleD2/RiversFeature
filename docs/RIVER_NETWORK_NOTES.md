@@ -1,4 +1,4 @@
-> **Historical research notes (2026-11-22, before the merge into River Features 1.0.1).** Kept for the Rivers internals
+> **Historical research notes (2026-11-22, before the merge into River Features 1.0.0).** Kept for the Rivers internals
 > they record. The "wanted" items and numbers below are the starting point, not the current behaviour; README.md describes
 > what the mod does now (for example river length is now `MaxRiverLengthBlocks`, a growth cap; see README.md).
 > Not shipped in the mod zip.

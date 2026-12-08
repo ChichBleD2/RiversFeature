@@ -52,7 +52,7 @@ namespace RiverFeatures.Rivers
 
         /// <summary>File layout version; files from 0.1.0 (version 0/1) get the new oxbow defaults where they still hold the old ones.</summary>
         public int ConfigVersion = 0; // a file without the key is from 0.1.0; Migrate() sets CurrentVersion
-        public const int CurrentVersion = 8;
+        public const int CurrentVersion = 9;
 
         /// <summary>Upgrades an older file in place; returns true when anything changed (the caller saves).</summary>
         public bool Migrate()
@@ -67,7 +67,7 @@ namespace RiverFeatures.Rivers
             }
             if (ConfigVersion < 6 && DeltaSmallShare == 0.35 && DeltaShallowShare == 0.3) { DeltaSmallShare = 0.334; DeltaShallowShare = 0.333; }
             if (ConfigVersion < 7 && LakeRiverClearance == 14) LakeRiverClearance = 32;
-            // Versions 3 to 8 only add keys (terrain checks, headwaters, stage 2); their defaults come from the field initialisers.
+            // Versions 3 to 9 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags); their defaults come from the field initialisers.
             ConfigVersion = CurrentVersion;
             return true;
         }
@@ -156,6 +156,16 @@ namespace RiverFeatures.Rivers
         public double OxbowRiverClearance = 20;
         /// <summary>Flight test 16: least land (blocks) between a tributary and any channel it is not joined to; a tributary running closer (base Rivers branches can run right beside the main stem) is cut back from there. 0 = off.</summary>
         public double BranchMinSpacing = 32;
+
+        // ---- 1.1 (planned): feature flags, read and saved but not used by world generation yet ----
+        /// <summary>Planned for 1.1: braided channel reaches. No effect yet.</summary>
+        public bool BraidsEnabled = false;
+        /// <summary>Planned for 1.1: rapids and riffles on steeper reaches. No effect yet.</summary>
+        public bool RapidsEnabled = false;
+        /// <summary>Planned for 1.1: alluvial fans where channels leave steep ground. No effect yet.</summary>
+        public bool FansEnabled = false;
+        /// <summary>Planned for 1.1: coastal lagoons near river mouths. No effect yet.</summary>
+        public bool LagoonsEnabled = false;
 
         /// <summary>
         /// World-creation setting rhOxbowChance (worldconfig.json): a number 0..1 replaces OxbowChance for this world;

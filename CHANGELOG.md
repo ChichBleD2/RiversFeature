@@ -1,6 +1,28 @@
 # Changelog
 
-## 1.0.1 (2026-12-05): first public release
+## 1.1.0 (unreleased)
+
+### Added
+- Config flags `BraidsEnabled`, `RapidsEnabled`, `FansEnabled` and `LagoonsEnabled` in `riverfeatures-rivers.json`
+  (default `false`). They are planned for 1.1 and have no effect yet. The file format version is now 9.
+- `TerrainRules.SlopeAlong`: estimates the ground slope along a channel from the terrain estimate. It is not used by
+  world generation yet.
+
+### Changed
+- `modinfo.json`: game dependency is now `1.22.7` (was `1.22.0`) and the author is `ChichBleD2`.
+
+### Fixed
+- The 1.0.1 version bump had also relabelled 1.0.0 history. The 1.0.0 changelog heading is restored, and messages and
+  notes say again that erosion was removed and plain lakes deferred in 1.0.0.
+
+## 1.0.1 (2026-12-06)
+
+### Changed
+- Mod icon (`modicon.png`) added and packed into the mod zip.
+- `modinfo.json` now lists the author and the website (GitHub repository).
+- README and docs link to the renamed repository (ChichBleD2/RiversFeature).
+
+## 1.0.0 (2026-12-05): first public release
 
 First public release of River Features, an add-on for **Rivers 5.0.2** on Vintage Story **1.22.7**. Earlier development
 builds (two separate prototypes, then a merged build numbered 2.0.0 internally) were never published; their log is in

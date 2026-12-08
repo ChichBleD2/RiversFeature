@@ -1,18 +1,18 @@
-# River Features 1.0.1: configuration reference
+# River Features 1.1.0-dev.1: configuration reference
 
 Every key of both config files, with defaults and ranges, plus the `/riverfeatures` commands. The game also writes
 `ModConfig/riverfeatures-settings.txt` at every server start: the same keys with their current values.
 
 ## `riverfeatures-rivers.json` (river network)
 
-Written on first start with every value (config version 8); out-of-range values are clamped, a value that is not a number
+Written on first start with every value (config version 9); out-of-range values are clamped, a value that is not a number
 falls back to its default, and unknown keys are kept in the file. Read at server start only. `Enabled: false` turns the
 river network part off. World-creation settings (`rh*` in worldconfig) override some keys per world.
 
 | Key | Default | Range | Meaning |
 |---|---|---|---|
 | `Enabled` | true | | Master switch for the river network part. |
-| `ConfigVersion` | 8 | do not edit | File format version; the mod adds new keys on upgrade. |
+| `ConfigVersion` | 9 | do not edit | File format version; the mod adds new keys on upgrade. |
 | `MaxRiverLengthBlocks` | 10000 | 0..30000 | Growth cap for the main stem (sets Rivers' maxNodes in memory), not a target: rivers usually top out around 10000 to 11000 even at higher values. 0 = Rivers' own length (about 5000). |
 | `MaxNodesPerRiver` | 900 | 50..5000 | Safety cap on nodes per river. |
 | `SourceLakeChance` | -1 | -1 or 0..1 | Chance of a lake at a river's source. -1 = Rivers' `lakeChance`. |
@@ -53,6 +53,10 @@ river network part off. World-creation settings (`rh*` in worldconfig) override 
 | `HeadwaterMaxRise` / `HeadwaterMaxTrimNodes` / `HeadwaterBankMargin` | 8 / 3 / 10 | 0..200 / 0..10 / 0..64 | Source tips on ground this high above the water are trimmed (at most this many nodes). |
 | `HeadwaterCalmBlocks` / `HeadwaterMinSpeed` | 800 / 0.25 | 0..5000 / 0.05..1 | Flow speed ramps up from the sources over this distance. |
 | `TerrainNoiseShare` | 1 | 0..1 | How much landform noise the terrain estimate includes. |
+| `BraidsEnabled` | false | true/false | Braided reaches. **Planned for 1.1, no effect yet.** |
+| `RapidsEnabled` | false | true/false | Rapids and riffles. **Planned for 1.1, no effect yet.** |
+| `FansEnabled` | false | true/false | Alluvial fans. **Planned for 1.1, no effect yet.** |
+| `LagoonsEnabled` | false | true/false | Coastal lagoons. **Planned for 1.1, no effect yet.** |
 ## `riverfeatures-lakes.json` (terrain pass)
 
 `ModConfig/riverfeatures-lakes.json`. Values outside their range are clamped (or replaced by the default if not a number) with a log line.
@@ -67,7 +71,7 @@ Block distances and heights are for a 256-high world; at startup they are scaled
 | Key | Default | Range | Meaning | Scaling |
 |---|---|---|---|---|
 | `Enabled` | true | true/false | Master switch for swamps, plain lakes and delta banks. | none |
-| `PlainLakes` | false | true/false | **Deferred in 1.0.1.** Plain lakes (every `Lake*` key below) are planned only when true. Source lakes (`riverfeatures-rivers.json`) and swamps do not depend on it. | none |
+| `PlainLakes` | false | true/false | **Deferred in 1.0.0.** Plain lakes (every `Lake*` key below) are planned only when true. Source lakes (`riverfeatures-rivers.json`) and swamps do not depend on it. | none |
 | `RiverSpawnChance` | -1 | ignored | **No longer used** (pre-release step 2): River Features never writes another mod's config. Set `riverSpawnChance` in Rivers' own `rivers.json`. `set` refuses it. | none |
 | `LakeChance` | 0.12 | 0..1 | Share of the **map** inside active lake outlines. The ceiling (every feature active) is measured at startup from the lake shapes, about 0.07 to 0.12 depending on the seed, and printed in the `worldgen ready` line; above it nothing changes and the log says so. Water covers less than the outlines. | none |
 | `RiverLakeChance` | 0 | ignored | Removed (flow-through lakes, flight test 11). Read from old files and ignored; `set` refuses it. | none |

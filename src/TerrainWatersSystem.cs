@@ -353,7 +353,7 @@ namespace RiverFeatures
                 int reach = Math.Max(fmc + 1 + SwampPass.SmoothRadius + WaterRules.LakeKeepOut,
                     WaterRules.BasinSpan(cfg.OceanBuffer) + 2 + WaterRules.ShoreRadius(cfg.MaxCut) + WaterRules.BedSmoothRadius);
                 reach += 1;
-                // 1.0.1: plain lakes are deferred (PlainLakes false): no lake features, so LakePass plans nothing and swamps
+                // 1.0.0: plain lakes are deferred (PlainLakes false): no lake features, so LakePass plans nothing and swamps
                 // have no lake keep-out. Source lakes are Rivers nodes (river network) and are not affected.
                 ctx.LakeFeatures = !cfg.PlainLakes ? new List<FeatureCell>() : WaterRules.FeaturesNear(st.Seed, ctx.BaseX - reach, ctx.BaseZ - reach,
                     ctx.BaseX + ChunkCtx.Size - 1 + reach, ctx.BaseZ + ChunkCtx.Size - 1 + reach,
