@@ -911,7 +911,7 @@ namespace RiverFeatures.Rivers
                     keep.Add(all[k].Start); keep.Add(all[k].End);
                     added.Add(new LakeShapes.Obstacle(all[k].Start, all[k].End, all[k].StartSize, all[k].EndSize));
                 }
-                var o = new BraidOptions();
+                var o = cfg.Braids();
                 var runStats = new BraidStats();
                 long rx = (long)net[0].Start.X, rz = (long)net[0].Start.Z;
                 double Clear(List<P2> pts, float size)

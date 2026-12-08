@@ -52,7 +52,7 @@ namespace RiverFeatures.Rivers
 
         /// <summary>File layout version; files from 0.1.0 (version 0/1) get the new oxbow defaults where they still hold the old ones.</summary>
         public int ConfigVersion = 0; // a file without the key is from 0.1.0; Migrate() sets CurrentVersion
-        public const int CurrentVersion = 9;
+        public const int CurrentVersion = 10;
 
         /// <summary>Upgrades an older file in place; returns true when anything changed (the caller saves).</summary>
         public bool Migrate()
@@ -67,7 +67,7 @@ namespace RiverFeatures.Rivers
             }
             if (ConfigVersion < 6 && DeltaSmallShare == 0.35 && DeltaShallowShare == 0.3) { DeltaSmallShare = 0.334; DeltaShallowShare = 0.333; }
             if (ConfigVersion < 7 && LakeRiverClearance == 14) LakeRiverClearance = 32;
-            // Versions 3 to 9 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags); their defaults come from the field initialisers.
+            // Versions 3 to 10 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags, braid tuning); their defaults come from the field initialisers.
             ConfigVersion = CurrentVersion;
             return true;
         }
@@ -160,6 +160,16 @@ namespace RiverFeatures.Rivers
         // ---- 1.1: feature flags (BraidsEnabled and RapidsEnabled are experimental; the others are read and saved but not used yet) ----
         /// <summary>Experimental (1.1): braided reaches (Braids.Plan) with gravel bars (BraidSurface). Off by default.</summary>
         public bool BraidsEnabled = false;
+        /// <summary>Braid tuning (1.1, experimental; BraidOptions): least blocks from the reach to the mouth, sources, confluences, lakes and features already placed.</summary>
+        public double BraidKeepClear = 200;
+        /// <summary>Braid tuning: the stem's half-width along the whole reach must be at least this share of Rivers' maxSize.</summary>
+        public double BraidMinWidthShare = 0.6;
+        /// <summary>Braid tuning: steepest estimated ground step allowed along the reach (blocks per block, on the centre line and both valley lines).</summary>
+        public double BraidMaxSlope = 0.02;
+        /// <summary>Braid tuning: the valley lines checked for slope lie this many stem widths out from the centre line.</summary>
+        public double BraidValleyFlatWidth = 2;
+        /// <summary>Braid tuning: shortest reach in blocks (the reach is this to 1.5 x this long).</summary>
+        public double BraidMinReach = 300;
         /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cobbles and boulders (RapidSurface). Off by default.</summary>
         public bool RapidsEnabled = false;
         /// <summary>Planned for 1.1: alluvial fans where channels leave steep ground. No effect yet.</summary>
@@ -254,6 +264,11 @@ namespace RiverFeatures.Rivers
             DryRiverChance = Clamp(DryRiverChance, 0, 1, 0.6);
             SourceLakeChance = double.IsNaN(SourceLakeChance) || SourceLakeChance < 0 ? -1 : Math.Min(1, SourceLakeChance);
             LakeRiverClearance = Clamp(LakeRiverClearance, 0, 96, 32);
+            BraidKeepClear = Clamp(BraidKeepClear, 0, 2000, 200);
+            BraidMinWidthShare = Clamp(BraidMinWidthShare, 0, 1, 0.6);
+            BraidMaxSlope = Clamp(BraidMaxSlope, 0, 1, 0.02);
+            BraidValleyFlatWidth = Clamp(BraidValleyFlatWidth, 0, 10, 2);
+            BraidMinReach = Clamp(BraidMinReach, 50, 3000, 300);
             DryRainLimit = Clamp(DryRainLimit, 0, 1, 0.4);
             DryRiverMaxSize = (float)Clamp(DryRiverMaxSize, 2, 50, 12);
             DryFloorAboveSea = Math.Clamp(DryFloorAboveSea, 1, 7);
@@ -273,6 +288,13 @@ namespace RiverFeatures.Rivers
         };
 
         static double Clamp(double v, double lo, double hi, double def) => double.IsNaN(v) || double.IsInfinity(v) ? def : Math.Clamp(v, lo, hi);
+
+        /// <summary>Braid options with the tunable keys applied (the rest keep BraidOptions' defaults).</summary>
+        public BraidOptions Braids() => new BraidOptions
+        {
+            KeepClear = BraidKeepClear, MinWidthShare = BraidMinWidthShare, MaxSlope = BraidMaxSlope,
+            ValleyFlatWidth = BraidValleyFlatWidth, MinReach = BraidMinReach,
+        };
 
         public DeltaOptions Delta() => new DeltaOptions
         {

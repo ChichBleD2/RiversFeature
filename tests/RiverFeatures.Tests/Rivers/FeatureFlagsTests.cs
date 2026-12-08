@@ -19,11 +19,11 @@ namespace RiverFeatures.Tests.Rivers
         }
 
         [Fact]
-        public void Version8File_UpgradesTo9_WithFlagsOff_AndOtherValuesKept()
+        public void Version8File_UpgradesToCurrent_WithFlagsOff_AndOtherValuesKept()
         {
             var c = JsonConvert.DeserializeObject<HierarchyConfig>("{\"ConfigVersion\":8,\"OxbowChance\":0.4}");
             Assert.True(c.Migrate());
-            Assert.Equal(9, c.ConfigVersion);
+            Assert.Equal(HierarchyConfig.CurrentVersion, c.ConfigVersion);
             Assert.Equal(0.4, c.OxbowChance);
             Assert.False(c.BraidsEnabled || c.RapidsEnabled || c.FansEnabled || c.LagoonsEnabled);
         }
