@@ -54,7 +54,7 @@ river network part off. World-creation settings (`rh*` in worldconfig) override 
 | `HeadwaterCalmBlocks` / `HeadwaterMinSpeed` | 800 / 0.25 | 0..5000 / 0.05..1 | Flow speed ramps up from the sources over this distance. |
 | `TerrainNoiseShare` | 1 | 0..1 | How much landform noise the terrain estimate includes. |
 | `BraidsEnabled` | false | true/false | **Experimental (1.1).** Braided reaches: on a wide main stem (at least 0.6 x Rivers' maxSize) crossing a long, flat valley floor (ground slope at most 0.02, 300..450 blocks, 200 blocks clear of the mouth, sources, confluences, lakes, deltas, oxbows and traces), one braid per river: 1 to 3 shallow side channels (1..2 blocks of water) split off and rejoin the stem, with gravel and sand bars between them. Logged as `braid` for `/rffind`. New chunks only. |
-| `RapidsEnabled` | false | true/false | Rapids and riffles. **Planned for 1.1, no effect yet.** |
+| `RapidsEnabled` | false | true/false | **Experimental (1.1).** Rapids: on river nodes (half-width 6+) whose banks are steep (ground slope 0.08..1 blocks per block), up to 3 per river, a 24..64-block band where the bed rises to 1 block under the water over 8..16-block ramps (the water stays at sea level, as always in Rivers), with a cobblestone and gravel bed and loose boulders and stones on the banks. 150 blocks clear of mouths, confluences, lakes, deltas, oxbows, traces and braids. Logged as `rapids` for `/rffind`. New chunks only. |
 | `FansEnabled` | false | true/false | Alluvial fans. **Planned for 1.1, no effect yet.** |
 | `LagoonsEnabled` | false | true/false | Coastal lagoons. **Planned for 1.1, no effect yet.** |
 ## `riverfeatures-lakes.json` (terrain pass)
