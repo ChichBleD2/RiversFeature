@@ -55,7 +55,7 @@ namespace RiverFeatures.Tests.Rivers
 
             var old = JsonConvert.DeserializeObject<HierarchyConfig>("{\"ConfigVersion\":9,\"BraidsEnabled\":true}");
             Assert.True(old.Migrate());
-            Assert.Equal(10, old.ConfigVersion);
+            Assert.Equal(HierarchyConfig.CurrentVersion, old.ConfigVersion);
             Assert.True(old.BraidsEnabled);
             Assert.Equal(200, old.BraidKeepClear);
         }

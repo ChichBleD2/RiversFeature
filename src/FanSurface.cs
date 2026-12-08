@@ -84,7 +84,7 @@ namespace RiverFeatures
             double ang = Math.Atan2(sin, cos) * 180 / Math.PI;
             double edgeNoise = WaterRules.Hash01(seed, wx, wz, 143);
             // The cone's sides wander too (0.8..1 of the half-angle along the distance), so the edge is not a clean wedge.
-            if (Math.Abs(ang) > z.HalfAngle * (0.8 + 0.2 * Wobble(z, seed, d / 12.0 + (ang > 0 ? 0 : 50), 145))) return Surface.None;
+            if (d > 4 && Math.Abs(ang) > z.HalfAngle * (0.8 + 0.2 * Wobble(z, seed, d / 12.0 + (ang > 0 ? 0 : 50), 145))) return Surface.None;
             share = d / (z.Radius * Rim(z, seed, ang));
             double s = share + 0.08 * (edgeNoise - 0.5);
             if (s < 0.35) return Surface.Gravel;

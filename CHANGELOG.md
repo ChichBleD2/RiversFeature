@@ -10,7 +10,12 @@
   the bed rises to one block under the water, over gentle ramps, with scattered rocks in the water and loose boulders
   on the banks. The water surface stays at sea level (Rivers places all river water there). `/rffind rapids` finds them.
 - Config flags `BraidsEnabled`, `RapidsEnabled`, `FansEnabled` and `LagoonsEnabled` in `riverfeatures-rivers.json`
-  (default `false`). Fans and lagoons are planned for 1.1 and have no effect yet. The file format version is now 10.
+  (default `false`). Lagoons are planned for 1.1 and have no effect yet. The file format version is now 11.
+- Alluvial fans where dry rivers and small tributary tips leave steep ground (off by default: `FansEnabled`).
+  Experimental: at the slope break (measured on the landform away from Rivers' flattened valley), 2..4 short dry
+  distributaries spread from the apex and a cone of gravel, then sand, with sparse loose rocks near the apex, covers the
+  dry land below it. Tuning keys `FanChance` (0.5), `FanMinUpSlope` (0.06), `FanMaxDownSlope` (0.025), `FanKeepClear`
+  (150) and `FanMaxStreamSize` (14); the shutdown log counts why nodes got no fan. `/rffind fan` finds them.
 - `TerrainRules.SlopeAlong`: estimates the ground slope along a channel from the terrain estimate (used by braids and
   rapids).
 - `docs/CASCADES.md`: design note for waterfalls (not implemented).
