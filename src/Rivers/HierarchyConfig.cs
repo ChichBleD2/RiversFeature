@@ -52,7 +52,7 @@ namespace RiverFeatures.Rivers
 
         /// <summary>File layout version; files from 0.1.0 (version 0/1) get the new oxbow defaults where they still hold the old ones.</summary>
         public int ConfigVersion = 0; // a file without the key is from 0.1.0; Migrate() sets CurrentVersion
-        public const int CurrentVersion = 10;
+        public const int CurrentVersion = 11;
 
         /// <summary>Upgrades an older file in place; returns true when anything changed (the caller saves).</summary>
         public bool Migrate()
@@ -67,7 +67,7 @@ namespace RiverFeatures.Rivers
             }
             if (ConfigVersion < 6 && DeltaSmallShare == 0.35 && DeltaShallowShare == 0.3) { DeltaSmallShare = 0.334; DeltaShallowShare = 0.333; }
             if (ConfigVersion < 7 && LakeRiverClearance == 14) LakeRiverClearance = 32;
-            // Versions 3 to 10 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags, braid tuning); their defaults come from the field initialisers.
+            // Versions 3 to 11 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags, braid and fan tuning); their defaults come from the field initialisers.
             ConfigVersion = CurrentVersion;
             return true;
         }
@@ -172,8 +172,18 @@ namespace RiverFeatures.Rivers
         public double BraidMinReach = 300;
         /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cobbles and boulders (RapidSurface). Off by default.</summary>
         public bool RapidsEnabled = false;
-        /// <summary>Planned for 1.1: alluvial fans where channels leave steep ground. No effect yet.</summary>
+        /// <summary>Experimental (1.1): alluvial fans (Fans.Plan) where dry rivers and small tributary tips leave steep ground, with dry distributaries and a gravel and sand cone (FanSurface). Off by default.</summary>
         public bool FansEnabled = false;
+        /// <summary>Fan tuning (1.1, experimental; FanOptions): chance per candidate node with a slope break.</summary>
+        public double FanChance = 0.5;
+        /// <summary>Fan tuning: least ground slope upstream of the apex (blocks per block, on the landform away from Rivers' valley).</summary>
+        public double FanMinUpSlope = 0.06;
+        /// <summary>Fan tuning: steepest ground slope downstream of the apex.</summary>
+        public double FanMaxDownSlope = 0.025;
+        /// <summary>Fan tuning: least blocks from the apex to mouths, confluences, lakes and features already placed.</summary>
+        public double FanKeepClear = 150;
+        /// <summary>Fan tuning: only streams up to this half-width (Rivers' size) get fans.</summary>
+        public double FanMaxStreamSize = 14;
         /// <summary>Planned for 1.1: coastal lagoons near river mouths. No effect yet.</summary>
         public bool LagoonsEnabled = false;
 
@@ -269,6 +279,11 @@ namespace RiverFeatures.Rivers
             BraidMaxSlope = Clamp(BraidMaxSlope, 0, 1, 0.02);
             BraidValleyFlatWidth = Clamp(BraidValleyFlatWidth, 0, 10, 2);
             BraidMinReach = Clamp(BraidMinReach, 50, 3000, 300);
+            FanChance = Clamp(FanChance, 0, 1, 0.5);
+            FanMinUpSlope = Clamp(FanMinUpSlope, 0, 2, 0.06);
+            FanMaxDownSlope = Clamp(FanMaxDownSlope, 0, 1, 0.025);
+            FanKeepClear = Clamp(FanKeepClear, 0, 2000, 150);
+            FanMaxStreamSize = Clamp(FanMaxStreamSize, 1, 50, 14);
             DryRainLimit = Clamp(DryRainLimit, 0, 1, 0.4);
             DryRiverMaxSize = (float)Clamp(DryRiverMaxSize, 2, 50, 12);
             DryFloorAboveSea = Math.Clamp(DryFloorAboveSea, 1, 7);
@@ -294,6 +309,12 @@ namespace RiverFeatures.Rivers
         {
             KeepClear = BraidKeepClear, MinWidthShare = BraidMinWidthShare, MaxSlope = BraidMaxSlope,
             ValleyFlatWidth = BraidValleyFlatWidth, MinReach = BraidMinReach,
+        };
+
+        /// <summary>Fan options with the tunable keys applied (the rest keep FanOptions' defaults).</summary>
+        public FanOptions Fans() => new FanOptions
+        {
+            Chance = FanChance, MinUpSlope = FanMinUpSlope, MaxDownSlope = FanMaxDownSlope, KeepClear = FanKeepClear, MaxStreamSize = (float)FanMaxStreamSize,
         };
 
         public DeltaOptions Delta() => new DeltaOptions

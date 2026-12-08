@@ -64,6 +64,7 @@ namespace RiverFeatures.Rivers
             statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
             statRapids = 0; rapidsOff = false;
+            statFans = statFanChannels = statFanOutside = statFanNoTerrain = 0; fansOff = false; fanStats.Reset();
             statBraids = statBraidChannels = statBraidNoTerrain = statBraidOutside = 0; braidsOff = false;
             lock (braidStatsLock) braidStats = new BraidStats();
             statRegions = statEmptyRegions = statRegionErrors = statRextSkipped = 0; zonesErrorLogged = 0;
@@ -157,7 +158,7 @@ namespace RiverFeatures.Rivers
                 foreach (var line in cfg.ApplyWorldSettings(k => api.World.Config?.GetString(k, null)))
                     api.Logger.Notification("[RiverFeatures] {0}", "world setting " + line + " (overrides the mod config for this world).");
                 // GenMaps, landforms and Rivers' valley noise are set up in InitWorldGen; bind on first use (BindTerrain).
-                terrain = null; terrainLogged = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RapidZones.Clear(); RiverIndex.Clear(); ResetWorld();
+                terrain = null; terrainLogged = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RapidZones.Clear(); FanZones.Clear(); RiverIndex.Clear(); ResetWorld();
                 // Rivers' oceanThreshold is in BLOCKS of submerged land (RiverConfig.cs comment), compared in SetZoneOceanicity
                 // against oceanMapValue x (MapSizeY / 256, integer division) x 0.33333 (read from IL). Convert it to ocean-map units
                 // (0..255), which OceanAt returns: 30 blocks = map value 90 on a 256- or 320-high world.
@@ -184,6 +185,11 @@ namespace RiverFeatures.Rivers
                     + statBraids + " braids, " + statBraidChannels + " side channels" + (braidsOff ? "; switched off after an error (see above)" : "")
                     + "; planned but outside the region margin " + statBraidOutside + ", rivers without a terrain estimate " + statBraidNoTerrain
                     + "; why not: " + BraidReport() + "."));
+            if (cfg.FansEnabled)
+                api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 alluvial fans (experimental) this session: "
+                    + statFans + " fans, " + statFanChannels + " dry distributaries" + (!dryOn ? " (none possible: Rivers' sampling hook unavailable, distributaries could not be kept dry)" : "") + (fansOff ? "; switched off after an error (see above)" : "")
+                    + "; planned but outside the region margin " + statFanOutside + ", rivers without a terrain estimate " + statFanNoTerrain
+                    + "; why not: " + fanStats.Report() + "."));
             if (cfg.RapidsEnabled)
                 api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 rapids (experimental) this session: "
                     + statRapids + " rapids" + (!dryOn ? " (look only: Rivers' sampling hook unavailable, beds not raised)" : "") + (rapidsOff ? "; switched off after an error (see above)" : "") + "."));
@@ -866,6 +872,12 @@ namespace RiverFeatures.Rivers
                 if (cfg.BraidsEnabled && !braidsOff && model != null && !double.IsNaN(origin.X))
                     AddBraids(__instance, nodes, net, h, dry, firstAdded, model, origin, riversMax, loaded, Inside);
 
+                // 1.1: alluvial fans (FansEnabled, off by default): dry distributaries from a slope-break apex, clear of every
+                // feature above; rapids (below) keep clear of them in turn.
+                if (cfg.FansEnabled && !fansOff && (model == null || double.IsNaN(origin.X))) CountOnce(ref statFanNoTerrain);
+                if (cfg.FansEnabled && !fansOff && model != null && !double.IsNaN(origin.X))
+                    AddFans(__instance, nodes, net, h, dry, firstAdded, model, origin, riversMax, Inside);
+
                 // 1.1: rapids (RapidsEnabled, off by default): no nodes are added; a shallow stony band on steep-banked nodes,
                 // clear of every feature above (braids included).
                 if (cfg.RapidsEnabled && !rapidsOff && model != null && !double.IsNaN(origin.X))
@@ -882,6 +894,75 @@ namespace RiverFeatures.Rivers
                         IndexOnce(origin.X + n.Start.X, origin.Z + n.Start.Z, origin.X + n.End.X, origin.Z + n.End.Z, Math.Max(n.StartSize, n.EndSize));
             }
             catch (Exception e) { Fail(e); }
+        }
+
+        static long statFans, statFanChannels, statFanOutside, statFanNoTerrain;
+        static readonly FanStats fanStats = new FanStats();
+        static volatile bool fansOff;
+
+        /// <summary>
+        /// 1.1: alluvial fans on this river (Fans.Plan). The slope break is read on the landform away from Rivers' flattened
+        /// valley (TerrainModel.At with edgeDistance = MaxValleyWidth) along the node's carved path (RiversAdapter.Polyline).
+        /// Distributaries are dry channels (DryChannels' dry cap: floor above the sea, never water), so they cannot carry the
+        /// stream's water anywhere or put anything into its wet channel; the chunk pass lays the gravel and sand cone
+        /// (FanZones / FanSurface). Isolated: a failure switches only fans off for the session.
+        /// </summary>
+        static void AddFans(object river, IList nodes, List<NetNode> net, Hierarchy h, bool[] dry, int firstAdded, TerrainModel model,
+            P2 origin, float riversMax, System.Func<P2, bool> inside)
+        {
+            try
+            {
+                if (!dryOn) return;
+                var all = rv.Read(nodes);
+                var keep = new List<P2>();
+                var added = new List<LakeShapes.Obstacle>();
+                for (int k = firstAdded; k < all.Count; k++)
+                {
+                    keep.Add(all[k].Start); keep.Add(all[k].End);
+                    added.Add(new LakeShapes.Obstacle(all[k].Start, all[k].End, all[k].StartSize, all[k].EndSize));
+                }
+                var o = cfg.Fans();
+                var run = new FanStats();
+                double Clear(List<P2> pts, float size, P2 apex)
+                {
+                    var pieces = new List<LakeShapes.Piece>();
+                    for (int k = 0; k + 1 < pts.Count; k++) pieces.Add(new LakeShapes.Piece(pts[k], pts[k + 1], size, size, k - 1));
+                    double best = double.PositiveInfinity;
+                    if (added.Count > 0) best = Math.Min(best, LakeShapes.Clearance(pieces, added, pts[0], 0));
+                    if (currentRegion != null)
+                    {
+                        var mid = pts[pts.Count / 2];
+                        // Every channel of the region, this river's own too; only its own channel at the apex is exempt.
+                        var obs = rv.ObstaclesNear(currentRegion, river, null, mid, 600, riversMax);
+                        if (obs.Count > 0) best = Math.Min(best, LakeShapes.Clearance(pieces, obs, apex, riversMax + 16));
+                    }
+                    return best;
+                }
+                double Ground(P2 p) => model.At(origin.X + p.X, origin.Z + p.Z, model.MaxValleyWidth, out _, out double hi) ? hi : double.NaN;
+                var fans = Fans.Plan(net, h, dry, o, i => i < nodes.Count ? rv.Polyline(nodes[i]) : null, Ground, keep, Clear,
+                    (i, salt) => RiverNet.Hash01(seed, (long)net[i].Start.X, (long)net[i].Start.Z, 1500 + salt), run);
+                if (!repeatBuild) fanStats.Add(run);
+                foreach (var f in fans)
+                {
+                    if (!f.Channels.All(ch => ch.All(inside))) { CountOnce(ref statFanOutside); continue; }
+                    float speed = 1f;
+                    try { speed = Convert.ToSingle(rv.NodeSpeed.GetValue(nodes[f.Node])); } catch (Exception) { }
+                    foreach (var ch in f.Channels)
+                    {
+                        int before = nodes.Count;
+                        rv.AddChain(river, ch, f.Size, seed, speed);
+                        for (int k = before; k < nodes.Count; k++) DryChannels.Register(nodes[k], new DryChannels.Info());
+                    }
+                    CountOnce(ref statFans); CountOnce(ref statFanChannels, f.Channels.Count);
+                    LogOnce(origin.X + f.Apex.X, origin.Z + f.Apex.Z, "fan");
+                    FanZones.Add(new FanZone(origin.X + f.Apex.X, origin.Z + f.Apex.Z, f.Flow.X, f.Flow.Z, f.Radius, f.Spread + 10));
+                }
+            }
+            catch (Exception e)
+            {
+                fansOff = true;
+                sapi?.Logger.Warning("[RiverFeatures] {0}", "alluvial fans failed and are off for the rest of the session (everything else keeps working): " + e);
+            }
         }
 
         static long statBraids, statBraidChannels, statBraidNoTerrain, statBraidOutside;
@@ -1062,6 +1143,9 @@ namespace RiverFeatures.Rivers
 
         /// <summary>Whether the chunk pass lays gravel bars in braided reaches (BraidSurface; 1.1, BraidsEnabled).</summary>
         public static bool BraidSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.BraidsEnabled && rv != null;
+
+        /// <summary>Whether the chunk pass lays fan cones (FanSurface; 1.1, FansEnabled).</summary>
+        public static bool FanSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.FansEnabled && rv != null;
 
         /// <summary>Whether the chunk pass lays cobbles and boulders at rapids (RapidSurface; 1.1, RapidsEnabled).</summary>
         public static bool RapidSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.RapidsEnabled && rv != null;

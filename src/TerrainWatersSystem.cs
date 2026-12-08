@@ -394,6 +394,8 @@ namespace RiverFeatures
                 if (Rivers.RiverHierarchySystem.BraidSurfaceOn) BraidSurface.Apply(ctx);
                 // 1.1: cobbles and boulders at rapids (RapidsEnabled only).
                 if (Rivers.RiverHierarchySystem.RapidSurfaceOn) RapidSurface.Apply(ctx);
+                // 1.1: gravel and sand cones at alluvial fans (FansEnabled only), dry land only.
+                if (Rivers.RiverHierarchySystem.FanSurfaceOn) FanSurface.Apply(ctx);
                 int swampBefore = (int)ctx.Stats.SwampColumns;
                 SwampPass.Apply(ctx);
                 if (ctx.Stats.SwampColumns - swampBefore >= 64) FeatureLog.Add(ctx.BaseX + 16, ctx.BaseZ + 16, "swamp");

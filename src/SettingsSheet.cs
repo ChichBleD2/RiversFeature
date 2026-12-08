@@ -113,7 +113,12 @@ namespace RiverFeatures
             ["BraidValleyFlatWidth"] = new("0..10 stem widths", "Braids (experimental): how far out the valley lines are checked for slope."),
             ["BraidMinReach"] = new("50..3000 blocks", "Braids (experimental): shortest braided reach (up to 1.5 x this)."),
             ["RapidsEnabled"] = new("true/false", "Experimental (1.1): rapids, shallow stony bands on steep-banked river stretches (/rffind rapids)."),
-            ["FansEnabled"] = new("true/false", "Planned for 1.1 (alluvial fans); no effect yet."),
+            ["FansEnabled"] = new("true/false", "Experimental (1.1): alluvial fans where dry rivers and small tributary tips leave steep ground for flat ground (dry distributaries, gravel and sand cone). New chunks only."),
+            ["FanChance"] = new("0..1", "Fans (experimental): chance per candidate node with a slope break."),
+            ["FanMinUpSlope"] = new("0..2 blocks per block", "Fans (experimental): least ground slope upstream of the apex, measured on the landform away from Rivers' flattened valley."),
+            ["FanMaxDownSlope"] = new("0..1 blocks per block", "Fans (experimental): steepest ground slope downstream of the apex."),
+            ["FanKeepClear"] = new("0..2000 blocks", "Fans (experimental): the apex keeps this far from mouths, confluences, lakes and features already placed."),
+            ["FanMaxStreamSize"] = new("1..50", "Fans (experimental): only streams up to this half-width get fans."),
             ["LagoonsEnabled"] = new("true/false", "Planned for 1.1 (coastal lagoons); no effect yet."),
         };
 
