@@ -66,6 +66,9 @@ current value, default, range and meaning; that is the place to look before chan
 not the sheet. A world-creation dropdown other than *Default* overrides its key for that world. Changes apply to newly
 generated chunks only. The full reference is in [docs/CONFIG.md](docs/CONFIG.md).
 
+**In game (optional):** with the Config lib mod installed, both files can be edited from its settings window in single
+player (or as a LAN host). Without Config lib nothing changes. See [docs/CONFIG.md](docs/CONFIG.md#in-game-settings-configlib-optional).
+
 River Features writes only its own files. It never writes another mod's config: Rivers' `rivers.json` stays as you left
 it, and the two Rivers values it adjusts (`maxNodes` from River length, `lakeChance` from Source lakes) are changed in
 memory only.

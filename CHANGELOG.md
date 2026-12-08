@@ -3,6 +3,11 @@
 ## 1.1.0 (unreleased)
 
 ### Added
+- Optional in-game settings page for the Config lib mod: every key of `riverfeatures-rivers.json` and
+  `riverfeatures-lakes.json` with its range, default and meaning. Save writes the files through the mod's own code (same
+  clamping, unknown keys and `ConfigVersion` kept, no YAML file). Lakes-file changes apply to new chunks at once, and
+  rivers-file changes when the world is loaded again. Works in single player and for a LAN host. Without Config lib
+  nothing changes. Version 1.1.0-dev.8.
 - Braided channels on wide, flat valleys (off by default: `BraidsEnabled`). Experimental: on a wide main stem crossing
   a long, flat valley floor, one to three shallow side channels split off and rejoin the river, with gravel and sand
   bars between them. At most one braid per river; `/rffind braid` finds them.

@@ -1,4 +1,4 @@
-# River Features 1.1.0-dev.7: configuration reference
+# River Features 1.1.0-dev.8: configuration reference
 
 Every key of both config files, with defaults and ranges, plus the `/riverfeatures` commands. The game also writes
 `ModConfig/riverfeatures-settings.txt` at every server start: the same keys with their current values.
@@ -97,9 +97,28 @@ Block distances and heights are for a 256-high world; at startup they are scaled
 | `SwampPlantCodes` | `tallplant-coopersreed-land-normal-free`, `tallplant-tule-land-normal-free`, `tallgrass-tall-free` | list | Block codes placed on swamp land. Unknown codes are skipped with one log line each. | none |
 | `SeedOffset` | 0 | any whole number | Added to the world seed for this mod's noise and grid. | none |
 
+## In-game settings (ConfigLib, optional)
+
+With the [Config lib](https://mods.vintagestory.at/configlib) mod installed (it needs VSImGui), River Features adds a
+page to Config lib's settings window. Without Config lib nothing changes: the JSON files and `/riverfeatures` work as
+described above.
+
+- The page lists every key of both files, in sections, with its range, default and meaning when you hover it. Keys that
+  do nothing (`RiverSpawnChance`, `RiverLakeChance`, `LagoonsEnabled`) and `ConfigVersion` are not shown.
+- **Save** writes the files through the mod's own code, with the same clamping as loading them. The reply names every
+  value that was clamped. Unknown keys and `ConfigVersion` are kept, and no Config lib YAML file is created. **Restore**
+  reads both files again, and **Defaults** sets every key to its default (nothing is written until Save).
+- `riverfeatures-lakes.json` changes apply to newly generated chunks right after Save, like `/riverfeatures set`.
+- `riverfeatures-rivers.json` changes are read when the world loads, so leave and re-enter the world to use them.
+- A world-creation setting other than 'Default' still overrides its key in that world.
+- **Where it works:** in single player, and for the host of a game opened to LAN, where the server runs inside the
+  game. On a client of a dedicated server the page only shows a note: change the settings on the server, with
+  `/riverfeatures` or the files.
+- Experimental and paused toggles (`BraidsEnabled`, `RapidsEnabled`, `FansEnabled`) stay off unless you turn them on.
+
 ## Commands
 
-`/riverfeatures show | set <key> <value> | reload` (privilege `controlserver`), for `riverfeatures-lakes.json`. The river network file (`riverfeatures-rivers.json`) is edited by hand and read at server start.
+`/riverfeatures show | set <key> <value> | reload` (privilege `controlserver`), for `riverfeatures-lakes.json`. The river network file (`riverfeatures-rivers.json`) is edited by hand (or on the optional ConfigLib page) and read at server start.
 
 - `show` lists every key with its value and type (ranges are in the table above, not printed).
 - `set <key> <value>` takes a key (case-insensitive) and a value of the right type (whole number, number with a dot, true/false, comma-separated list). It goes through the same

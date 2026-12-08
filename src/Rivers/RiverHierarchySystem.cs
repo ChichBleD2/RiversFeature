@@ -24,10 +24,12 @@ namespace RiverFeatures.Rivers
     /// </summary>
     public class RiverHierarchySystem : ModSystem
     {
-        const string ConfigFile = "riverfeatures-rivers.json";
+        internal const string ConfigFile = "riverfeatures-rivers.json";
         const string HarmonyId = "riverfeatures";
 
         static ICoreServerAPI sapi;
+        /// <summary>The server API of the running world (null before the first server start); used by the in-game settings page (ConfigUiHost).</summary>
+        internal static ICoreServerAPI ServerApi => sapi;
         static HierarchyConfig cfg;
         static RiversAdapter rv;
         static volatile bool disabled;
