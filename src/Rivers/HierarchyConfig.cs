@@ -52,7 +52,7 @@ namespace RiverFeatures.Rivers
 
         /// <summary>File layout version; files from 0.1.0 (version 0/1) get the new oxbow defaults where they still hold the old ones.</summary>
         public int ConfigVersion = 0; // a file without the key is from 0.1.0; Migrate() sets CurrentVersion
-        public const int CurrentVersion = 11;
+        public const int CurrentVersion = 12;
 
         /// <summary>Upgrades an older file in place; returns true when anything changed (the caller saves).</summary>
         public bool Migrate()
@@ -67,7 +67,7 @@ namespace RiverFeatures.Rivers
             }
             if (ConfigVersion < 6 && DeltaSmallShare == 0.35 && DeltaShallowShare == 0.3) { DeltaSmallShare = 0.334; DeltaShallowShare = 0.333; }
             if (ConfigVersion < 7 && LakeRiverClearance == 14) LakeRiverClearance = 32;
-            // Versions 3 to 11 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags, braid and fan tuning); their defaults come from the field initialisers.
+            // Versions 3 to 12 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags, braid and fan tuning); no upgrade ever turns a feature on; their defaults come from the field initialisers.
             ConfigVersion = CurrentVersion;
             return true;
         }
@@ -172,7 +172,7 @@ namespace RiverFeatures.Rivers
         public double BraidMinReach = 300;
         /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cobbles and boulders (RapidSurface). Off by default.</summary>
         public bool RapidsEnabled = false;
-        /// <summary>Experimental (1.1): alluvial fans (Fans.Plan) where dry rivers and small tributary tips leave steep ground, with dry distributaries and a gravel and sand cone (FanSurface). Off by default.</summary>
+        /// <summary>Paused, experimental (1.1): alluvial fans (Fans.Plan) where dry rivers and small tributary tips leave steep ground, with dry distributaries and a gravel and sand cone (FanSurface). Off by default.</summary>
         public bool FansEnabled = false;
         /// <summary>Fan tuning (1.1, experimental; FanOptions): chance per candidate node with a slope break.</summary>
         public double FanChance = 0.5;
@@ -184,6 +184,8 @@ namespace RiverFeatures.Rivers
         public double FanKeepClear = 150;
         /// <summary>Fan tuning: only streams up to this half-width (Rivers' size) get fans.</summary>
         public double FanMaxStreamSize = 14;
+        /// <summary>Fan tuning: whether dry rivers can be apex sources (off: only small tributary tips). Fans are paused; keep this off.</summary>
+        public bool FanFromDryRivers = false;
         /// <summary>Planned for 1.1: coastal lagoons near river mouths. No effect yet.</summary>
         public bool LagoonsEnabled = false;
 
@@ -315,6 +317,7 @@ namespace RiverFeatures.Rivers
         public FanOptions Fans() => new FanOptions
         {
             Chance = FanChance, MinUpSlope = FanMinUpSlope, MaxDownSlope = FanMaxDownSlope, KeepClear = FanKeepClear, MaxStreamSize = (float)FanMaxStreamSize,
+            Enabled = FansEnabled, FromDryRivers = FanFromDryRivers,
         };
 
         public DeltaOptions Delta() => new DeltaOptions

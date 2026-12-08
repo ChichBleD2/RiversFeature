@@ -6,6 +6,10 @@ namespace RiverFeatures.Rivers
     /// <summary>Options for alluvial fans (1.1, behind HierarchyConfig.FansEnabled).</summary>
     public sealed class FanOptions
     {
+        /// <summary>Master switch (HierarchyConfig.FansEnabled): false = Plan returns nothing and looks at nothing.</summary>
+        public bool Enabled = true;
+        /// <summary>Whether dry rivers are apex sources (HierarchyConfig.FanFromDryRivers; off = only small tributary tips that carry water).</summary>
+        public bool FromDryRivers = false;
         /// <summary>Chance per candidate node with a slope break of a fan.</summary>
         public double Chance = 0.5;
         /// <summary>
@@ -158,7 +162,7 @@ namespace RiverFeatures.Rivers
         {
             var result = new List<Fan>();
             stats ??= new FanStats();
-            if (nodes == null || h == null || o == null || rnd == null || o.MaxPerRiver <= 0 || o.Chance <= 0) return result;
+            if (nodes == null || h == null || o == null || rnd == null || !o.Enabled || o.MaxPerRiver <= 0 || o.Chance <= 0) return result;
             var forbidden = new List<P2>();
             for (int i = 0; i < nodes.Count; i++)
             {
@@ -174,7 +178,7 @@ namespace RiverFeatures.Rivers
                 stats.Nodes++;
                 bool isDry = dry != null && i < dry.Length && dry[i];
                 bool tip = n.Parent >= 0 && h.Children[i].Count == 0;
-                if (n.IsLake || !(isDry || tip) || Math.Max(n.StartSize, n.EndSize) > o.MaxStreamSize) { stats.NotCandidate++; continue; }
+                if (n.IsLake || (isDry && !o.FromDryRivers) || !(isDry || tip) || Math.Max(n.StartSize, n.EndSize) > o.MaxStreamSize) { stats.NotCandidate++; continue; }
                 var path = pathOf?.Invoke(i) ?? new List<P2> { n.Start, n.End };
                 if (!FindApex(path, o, groundAt, out var apex, out var flow, out _, out _, out string why))
                 {

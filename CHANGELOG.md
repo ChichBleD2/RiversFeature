@@ -16,6 +16,7 @@
   distributaries spread from the apex and a cone of gravel, then sand, with sparse loose rocks near the apex, covers the
   dry land below it. Tuning keys `FanChance` (0.5), `FanMinUpSlope` (0.06), `FanMaxDownSlope` (0.025), `FanKeepClear`
   (150) and `FanMaxStreamSize` (14); the shutdown log counts why nodes got no fan. `/rffind fan` finds them.
+  **Paused:** fans looked unnatural in testing and stay off; see Changed.
 - `TerrainRules.SlopeAlong`: estimates the ground slope along a channel from the terrain estimate (used by braids and
   rapids).
 - `docs/CASCADES.md`: design note for waterfalls (not implemented).
@@ -26,6 +27,9 @@
   `BraidMinWidthShare` (0.6), `BraidMaxSlope` (0.02), `BraidValleyFlatWidth` (2) and `BraidMinReach` (300).
 
 ### Changed
+- Alluvial fans are paused: `FansEnabled` stays off by default (no upgrade turns it on) and with it off no fan code runs
+  in world generation. Dry rivers are no longer fan sources unless the new key `FanFromDryRivers` (default `false`) is
+  on. The file format version is now 12.
 - Rapids: the band no longer gets a cobblestone and gravel bed across its whole width. About a third of it (25..45%)
   gets scattered rocks instead: small cobblestone and gravel bars on the bed and boulders of 1..3 blocks, apart from each
   other, up to the water surface (one block may stick out). A lane at least 5 blocks wide along the middle is always open

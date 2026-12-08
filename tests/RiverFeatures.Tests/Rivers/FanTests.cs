@@ -113,14 +113,52 @@ namespace RiverFeatures.Tests.Rivers
         }
 
         [Fact]
-        public void Plan_DryRiversAreCandidates_WideStreamsAreNot()
+        public void Plan_DryRiversAreCandidatesOnlyWhenAllowed_WideStreamsNever()
         {
             var (net, h) = River();
             var dry = new bool[net.Count]; dry[4] = true;
             var stats = new FanStats();
-            Fans.Plan(net, h, dry, new FanOptions { Chance = 1 }, null, p => 140, null, null, Rnd(1), stats);
+            Fans.Plan(net, h, dry, new FanOptions { Chance = 1, FromDryRivers = true }, null, p => 140, null, null, Rnd(1), stats);
             Assert.Equal(4, stats.NotCandidate);                               // stem nodes (wide) only
             Assert.Equal(2, stats.UpTooFlat);
+        }
+
+        [Fact]
+        public void Plan_RejectsDryRivers_ByDefault()
+        {
+            var (net, h) = River();
+            var dry = new bool[net.Count]; dry[4] = dry[5] = true;              // the tip (which has a slope break) is dry
+            var stats = new FanStats();
+            Assert.False(new FanOptions().FromDryRivers);
+            Assert.False(new HierarchyConfig().FanFromDryRivers);
+            Assert.Empty(Fans.Plan(net, h, dry, new FanOptions { Chance = 1 }, null, EastBreak, null, null, Rnd(1), stats));
+            Assert.Equal(6, stats.NotCandidate);
+            Assert.Equal(0, stats.Planned);
+            // The same tip with water gets its fan.
+            Assert.Single(Fans.Plan(net, h, new bool[net.Count], new FanOptions { Chance = 1 }, null, EastBreak, null, null, Rnd(1)));
+        }
+
+        [Fact]
+        public void Disabled_PlansNothing_LooksAtNothing_AndRegistersNoZone()
+        {
+            var (net, h) = River();
+            var cfg = new HierarchyConfig();
+            Assert.False(cfg.FansEnabled);                                     // off by default
+            var old = new HierarchyConfig { ConfigVersion = 10 };
+            old.Migrate();
+            Assert.False(old.FansEnabled);                                     // an upgrade never turns fans on
+            var o = cfg.Fans();
+            Assert.False(o.Enabled);
+            var stats = new FanStats();
+            int called = 0;
+            var fans = Fans.Plan(net, h, null, o, i => { called++; return null; }, p => { called++; return EastBreak(p); }, null,
+                (c, s, a) => { called++; return 100; }, (i, salt) => { called++; return 0; }, stats);
+            Assert.Empty(fans);
+            Assert.Equal(0, called);
+            Assert.Equal(0, stats.Nodes);
+            FanZones.Clear();
+            Assert.Equal(0, FanZones.Count);
+            Assert.Null(FanZones.Near(-1e6, -1e6, 1e6, 1e6));                 // the chunk pass would find nothing to lay
         }
 
         [Fact]
