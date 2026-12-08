@@ -32,7 +32,15 @@ namespace RiverFeatures.Rivers
             /// follows the river's path instead of one straight line (a bending river stayed shallow for kilometres).
             /// </summary>
             public double T0;
+            /// <summary>
+            /// 1.1 rapids: a band profile along Start..End (the node's axis, blocks past Start): Cap inside BandFrom..BandTo,
+            /// rising by RateIn (downstream) / RateOut (upstream) bank-factor units per block outside it (Rapids.BandCap).
+            /// </summary>
+            public bool Band; public double BandFrom, BandTo, RateIn, RateOut;
         }
+
+        /// <summary>Whether a node already has a depth cap registered (dry, delta, mouth fade, braid, rapid).</summary>
+        public static bool Has(object node) => node != null && nodes.TryGetValue(node, out _);
 
         static double riverDepth = double.NaN, baseDepth = double.NaN;
 
@@ -92,6 +100,13 @@ namespace RiverFeatures.Rivers
         public static double CapAt(Info info, Vector2d p)
         {
             double cap = double.IsNaN(info.Cap) ? Cap : info.Cap;
+            if (info.Band)
+            {
+                var ax = info.End - info.Start;
+                double len = Math.Sqrt(ax.X * ax.X + ax.Y * ax.Y);
+                double along = len < 1e-9 ? 0 : ((p.X - info.Start.X) * ax.X + (p.Y - info.Start.Y) * ax.Y) / len;
+                return Rapids.BandCap(along, info.BandFrom, info.BandTo, cap, info.RateIn, info.RateOut);
+            }
             if (!info.FadeDownstream && !info.RelaxUpstream) return cap;
             var ab = info.End - info.Start;
             double l2 = ab.X * ab.X + ab.Y * ab.Y;
@@ -114,7 +129,7 @@ namespace RiverFeatures.Rivers
             double before = incoming is T inc ? Acc<T>.Bank(inc) : 0;
             double after = Acc<T>.Bank(result);
             if (after <= before) return;
-            double cap = point is Vector2d v ? CapAt(info, v) : (double.IsNaN(info.Cap) ? Cap : info.Cap);
+            double cap = point is Vector2d v ? CapAt(info, v) : info.Band ? double.NaN : (double.IsNaN(info.Cap) ? Cap : info.Cap);
             if (double.IsNaN(cap)) return;
             double gb = double.IsNaN(info.GrooveBank) ? 0 : info.GrooveBank;
             if (info.Groove && gb > 0 && size is float sz)

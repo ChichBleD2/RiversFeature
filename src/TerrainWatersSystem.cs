@@ -392,6 +392,8 @@ namespace RiverFeatures
                 if (Rivers.RiverHierarchySystem.DeltaSurfaceOn) DeltaSurface.Apply(ctx);
                 // 1.1: gravel bars between braided channels (BraidsEnabled only), also before swamps.
                 if (Rivers.RiverHierarchySystem.BraidSurfaceOn) BraidSurface.Apply(ctx);
+                // 1.1: cobbles and boulders at rapids (RapidsEnabled only).
+                if (Rivers.RiverHierarchySystem.RapidSurfaceOn) RapidSurface.Apply(ctx);
                 int swampBefore = (int)ctx.Stats.SwampColumns;
                 SwampPass.Apply(ctx);
                 if (ctx.Stats.SwampColumns - swampBefore >= 64) FeatureLog.Add(ctx.BaseX + 16, ctx.BaseZ + 16, "swamp");

@@ -64,6 +64,7 @@ namespace RiverFeatures.Rivers
             statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
             statBraids = statBraidChannels = 0; braidsOff = false;
+            statRapids = 0; rapidsOff = false;
             statRegions = statEmptyRegions = statRegionErrors = statRextSkipped = 0; zonesErrorLogged = 0;
             Array.Clear(statDeltaLooks, 0, statDeltaLooks.Length);
             errorLogged = 0; lakeShapesOff = false;
@@ -155,7 +156,7 @@ namespace RiverFeatures.Rivers
                 foreach (var line in cfg.ApplyWorldSettings(k => api.World.Config?.GetString(k, null)))
                     api.Logger.Notification("[RiverFeatures] {0}", "world setting " + line + " (overrides the mod config for this world).");
                 // GenMaps, landforms and Rivers' valley noise are set up in InitWorldGen; bind on first use (BindTerrain).
-                terrain = null; terrainLogged = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RiverIndex.Clear(); ResetWorld();
+                terrain = null; terrainLogged = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RapidZones.Clear(); RiverIndex.Clear(); ResetWorld();
                 // Rivers' oceanThreshold is in BLOCKS of submerged land (RiverConfig.cs comment), compared in SetZoneOceanicity
                 // against oceanMapValue x (MapSizeY / 256, integer division) x 0.33333 (read from IL). Convert it to ocean-map units
                 // (0..255), which OceanAt returns: 30 blocks = map value 90 on a 256- or 320-high world.
@@ -180,6 +181,9 @@ namespace RiverFeatures.Rivers
             if (cfg.BraidsEnabled)
                 api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 braided reaches (experimental) this session: "
                     + statBraids + " braids, " + statBraidChannels + " side channels" + (braidsOff ? "; switched off after an error (see above)" : "") + "."));
+            if (cfg.RapidsEnabled)
+                api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 rapids (experimental) this session: "
+                    + statRapids + " rapids" + (!dryOn ? " (look only: Rivers' sampling hook unavailable, beds not raised)" : "") + (rapidsOff ? "; switched off after an error (see above)" : "") + "."));
             api.Logger.Notification("[RiverFeatures] active: max river length {0} blocks, tributary length share {1}, width share {2} (cap {3}), delta chance {4}, oxbow chance {5}, source lake chance {6}.",
                 cfg.MaxRiverLengthBlocks, cfg.TributaryLengthShare, cfg.TributaryWidthShare, cfg.TributaryMaxSize, cfg.DeltaChance, cfg.OxbowChance,
                 cfg.SourceLakeChance < 0 ? "Rivers' own (lakeChance in rivers.json)" : cfg.SourceLakeChance.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -858,6 +862,11 @@ namespace RiverFeatures.Rivers
                 if (cfg.BraidsEnabled && !braidsOff && model != null && !double.IsNaN(origin.X))
                     AddBraids(__instance, nodes, net, h, dry, firstAdded, model, origin, riversMax, loaded, Inside);
 
+                // 1.1: rapids (RapidsEnabled, off by default): no nodes are added; a shallow stony band on steep-banked nodes,
+                // clear of every feature above (braids included).
+                if (cfg.RapidsEnabled && !rapidsOff && model != null && !double.IsNaN(origin.X))
+                    AddRapids(nodes, net, h, dry, firstAdded, model, origin, loaded);
+
                 // Every node this postfix added (delta channels, oxbows, traces) is marked as River Features' own, so Rivers
                 // Extended's estuary extension does not take these unparented chains for river mouths (RextMouthPrefix).
                 for (int k = firstAdded; k < nodes.Count; k++) MarkOwn(nodes[k]);
@@ -948,6 +957,64 @@ namespace RiverFeatures.Rivers
             }
         }
 
+        static long statRapids;
+        static volatile bool rapidsOff;
+
+        /// <summary>
+        /// 1.1: rapids on this river (Rapids.Plan). Rivers' water is always at sea level, so a rapid is a band where the bed
+        /// rises to BedDepth blocks under the water: the node's bank factor is capped with a band profile (DryChannels, the
+        /// same hook as dry and shallow channels) that ramps back at most one block per block, and the chunk pass lays cobbles
+        /// and boulders there (RapidZones / RapidSurface). Nodes that already have a depth cap (dry rivers, delta stems, mouth
+        /// fades) are left alone. Isolated: a failure switches only rapids off for the session.
+        /// </summary>
+        static void AddRapids(IList nodes, List<NetNode> net, Hierarchy h, bool[] dry, int firstAdded, TerrainModel model, P2 origin, object loaded)
+        {
+            try
+            {
+                var all = rv.Read(nodes);
+                var keep = new List<P2>();
+                for (int k = firstAdded; k < all.Count; k++) { keep.Add(all[k].Start); keep.Add(all[k].End); }
+                var o = new RapidOptions();
+                double SlopeOf(int i)
+                {
+                    var n = net[i];
+                    var line = new List<P2> { n.Start, n.End };
+                    double off = Math.Max(n.StartSize, n.EndSize) + o.BankMargin, worst = double.NaN;
+                    foreach (int side in new[] { 1, -1 })
+                    {
+                        if (!TerrainRules.SlopeAlong(Braids.Offset(line, side * off), model, origin, o.BankMargin, out double max, out _)) return double.NaN;
+                        worst = double.IsNaN(worst) ? max : Math.Max(worst, max);
+                    }
+                    return worst;
+                }
+                var rapids = Rapids.Plan(net, h, o, SlopeOf, keep,
+                    i => (i < dry.Length && dry[i]) || i >= nodes.Count || DryChannels.Has(nodes[i]),
+                    (i, salt) => RiverNet.Hash01(seed, (long)net[i].Start.X, (long)net[i].Start.Z, 1200 + salt));
+                int above = Math.Max(1, sapi.WorldManager.MapSizeY - Vintagestory.ServerMods.TerraGenConfig.seaLevel);
+                foreach (var r in rapids)
+                {
+                    var n = net[r.Node];
+                    if (dryOn)
+                        DryChannels.Register(nodes[r.Node], new DryChannels.Info
+                        {
+                            Band = true, Cap = BedBankCap(loaded, o.BedDepth),
+                            Start = new Vector2d(n.Start.X, n.Start.Z), End = new Vector2d(n.End.X, n.End.Z),
+                            BandFrom = r.BandFrom, BandTo = r.BandTo,
+                            RateIn = Rapids.RisePerBlock(r.RampIn, above), RateOut = Rapids.RisePerBlock(r.RampOut, above),
+                        });
+                    RapidZones.Add(origin.X + r.Mid.X, origin.Z + r.Mid.Z, new RapidZone(origin.X + r.A.X, origin.Z + r.A.Z, origin.X + r.B.X, origin.Z + r.B.Z,
+                        r.RampIn, r.RampIn + (r.BandTo - r.BandFrom), r.Size));
+                    CountOnce(ref statRapids);
+                    LogOnce(origin.X + r.Mid.X, origin.Z + r.Mid.Z, "rapids");
+                }
+            }
+            catch (Exception e)
+            {
+                rapidsOff = true;
+                sapi?.Logger.Warning("[RiverFeatures] {0}", "rapids failed and are off for the rest of the session (everything else keeps working): " + e);
+            }
+        }
+
         /// <summary>Bank factor whose carving floor is <paramref name="depthBelowSea"/> blocks below the sea: (heightBoost + depth) / (map height - sea).</summary>
         static double BedBankCap(object riversConfig, int depthBelowSea)
         {
@@ -967,6 +1034,9 @@ namespace RiverFeatures.Rivers
 
         /// <summary>Whether the chunk pass lays gravel bars in braided reaches (BraidSurface; 1.1, BraidsEnabled).</summary>
         public static bool BraidSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.BraidsEnabled && rv != null;
+
+        /// <summary>Whether the chunk pass lays cobbles and boulders at rapids (RapidSurface; 1.1, RapidsEnabled).</summary>
+        public static bool RapidSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.RapidsEnabled && rv != null;
 
         static volatile bool dryOn;
 
