@@ -75,7 +75,7 @@ namespace RiverFeatures
             return groups.Count == 0 ? "nothing logged yet" : string.Join(", ", groups);
         }
 
-        const string KindsHelp = "river [all] [minBlocks] [maxBlocks] (by main-stem length, rivers within 24000 blocks of you; no numbers = the longest; all = the whole session), lake (source lakes; plain lakes are deferred in 1.0.0), lake-source (-oval, -finger, -winding, -lobed, -teardrop), delta (shape: small, carving, shallow; look: sandy, marshy, overgrown, dry, intermittent, rocky; e.g. delta-marshy, delta-shallow-dry), oxbow, oxbow-dry, dry-river, trace (-channel, -backwater, -pocket), swamp; '/rffind kinds' lists what was logged";
+        const string KindsHelp = "river [all] [minBlocks] [maxBlocks] (by main-stem length, rivers within 24000 blocks of you; no numbers = the longest; all = the whole session), lake (source lakes; plain lakes are deferred in 1.0.0), lake-source (-oval, -finger, -winding, -lobed, -teardrop), delta (shape: small, carving, shallow; look: sandy, marshy, overgrown, dry, intermittent, rocky; e.g. delta-marshy, delta-shallow-dry), oxbow, oxbow-dry, dry-river, trace (-channel, -backwater, -pocket), swamp, braid and rapids (1.1, experimental, only when enabled); '/rffind kinds' lists what was logged";
 
         public static void Register(ICoreServerAPI api)
         {
