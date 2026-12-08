@@ -38,6 +38,58 @@ namespace RiverFeatures.Rivers
     }
 
     /// <summary>
+    /// Why braids were not placed (diagnostics for the shutdown log). Per river: the furthest stage any candidate reach got
+    /// to (<see cref="RiverStage"/>). Per candidate reach: the rule that rejected it (<see cref="Rejected"/>). Plus the least
+    /// slopes and the widest and longest stems seen, to tune the thresholds against real worlds. Not thread-safe: one per
+    /// Plan call, then <see cref="Merge"/> under a lock.
+    /// </summary>
+    public sealed class BraidStats
+    {
+        /// <summary>Ordered: a later stage means the river got further through the checks.</summary>
+        public enum Stage { Chance, StemTooShort, Dry, Narrow, NearFeature, SlopeUnknown, CentreSlope, ValleySlope, StemGap, ChannelGap, TreeGap, Clearance, Placed }
+        public static readonly int StageCount = Enum.GetValues(typeof(Stage)).Length;
+
+        public long Rivers;
+        /// <summary>Per river: the furthest stage reached (Placed = braided).</summary>
+        public readonly long[] RiverStage = new long[StageCount];
+        /// <summary>Per candidate reach: the rule that rejected it (Placed counts accepted reaches).</summary>
+        public readonly long[] Rejected = new long[StageCount];
+        /// <summary>Least centre-line / valley-line slope seen on a reach that passed the width and keep-clear checks (NaN = none).</summary>
+        public double MinCentreSlope = double.NaN, MinValleySlope = double.NaN;
+        /// <summary>Widest stem (least size over a candidate reach) seen, and the size the width rule asks for.</summary>
+        public double MaxStemSize = double.NaN, NeededSize = double.NaN;
+        /// <summary>Longest main stem seen (blocks) and the length a reach needs (2 x KeepClear + reach).</summary>
+        public double MaxStemLength = double.NaN, NeededLength = double.NaN;
+
+        internal static double Min(double a, double b) => double.IsNaN(a) ? b : double.IsNaN(b) ? a : Math.Min(a, b);
+        internal static double Max(double a, double b) => double.IsNaN(a) ? b : double.IsNaN(b) ? a : Math.Max(a, b);
+
+        public void Merge(BraidStats o)
+        {
+            if (o == null) return;
+            Rivers += o.Rivers;
+            for (int k = 0; k < StageCount; k++) { RiverStage[k] += o.RiverStage[k]; Rejected[k] += o.Rejected[k]; }
+            MinCentreSlope = Min(MinCentreSlope, o.MinCentreSlope); MinValleySlope = Min(MinValleySlope, o.MinValleySlope);
+            MaxStemSize = Max(MaxStemSize, o.MaxStemSize); NeededSize = Max(NeededSize, o.NeededSize);
+            MaxStemLength = Max(MaxStemLength, o.MaxStemLength); NeededLength = Max(NeededLength, o.NeededLength);
+        }
+
+        static string F(double v) => double.IsNaN(v) ? "-" : v.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture);
+
+        static string List(long[] a)
+        {
+            var parts = new List<string>();
+            for (int k = 0; k < StageCount; k++) if (a[k] > 0) parts.Add((Stage)k + " " + a[k]);
+            return parts.Count == 0 ? "none" : string.Join(", ", parts);
+        }
+
+        public override string ToString() =>
+            $"rivers checked {Rivers}; furthest stage per river: {List(RiverStage)}; candidate reaches by outcome: {List(Rejected)}; " +
+            $"longest stem {F(MaxStemLength)} blocks (a reach needs {F(NeededLength)}), widest reach size {F(MaxStemSize)} (needs {F(NeededSize)}), " +
+            $"least slope centre {F(MinCentreSlope)} / valley {F(MinValleySlope)}";
+    }
+
+    /// <summary>
     /// One planned braid: the stem reach (Rivers-local points, mouth side first) and the extra sub-channels (each starts at the
     /// reach's downstream end and ends at its upstream end, both ON the stem). The stem keeps its width and is one of the
     /// <see cref="Count"/> channels; <see cref="SubSize"/> = stem size / Count x 1.1.
@@ -65,11 +117,13 @@ namespace RiverFeatures.Rivers
         /// <param name="rnd">Deterministic [0, 1) by salt.</param>
         public static List<BraidReach> Plan(IReadOnlyList<NetNode> nodes, Hierarchy h, float riversMaxSize, BraidOptions o,
             Func<IReadOnlyList<P2>, double, double> slope, Func<List<P2>, float, double> clearance,
-            IReadOnlyList<P2> keepClear, bool[] exclude, Func<int, double> rnd)
+            IReadOnlyList<P2> keepClear, bool[] exclude, Func<int, double> rnd, BraidStats stats = null)
         {
             var result = new List<BraidReach>();
             if (nodes == null || h == null || o == null || rnd == null || slope == null || nodes.Count == 0 || o.MaxPerRiver <= 0) return result;
-            if (rnd(0) >= o.Chance) return result;
+            if (stats != null) stats.Rivers++;
+            if (rnd(0) >= o.Chance) { if (stats != null) stats.RiverStage[(int)BraidStats.Stage.Chance]++; return result; }
+            var best = BraidStats.Stage.Chance;
 
             // Points every reach keeps clear of: mouths, sources, confluences, lakes, the caller's features.
             var forbidden = new List<P2>();
@@ -86,15 +140,16 @@ namespace RiverFeatures.Rivers
             for (int root = 0; root < nodes.Count && result.Count < o.MaxPerRiver; root++)
             {
                 if (nodes[root].Parent >= 0 || nodes[root].IsLake) continue;
-                var b = PlanOnStem(nodes, h, root, riversMaxSize, o, slope, clearance, forbidden, exclude, salt => rnd(10 + 100 * result.Count + salt));
+                var b = PlanOnStem(nodes, h, root, riversMaxSize, o, slope, clearance, forbidden, exclude, salt => rnd(10 + 100 * result.Count + salt), stats, ref best);
                 if (b != null) result.Add(b);
             }
+            if (stats != null) stats.RiverStage[(int)best]++;
             return result;
         }
 
         static BraidReach PlanOnStem(IReadOnlyList<NetNode> nodes, Hierarchy h, int root, float riversMaxSize, BraidOptions o,
             Func<IReadOnlyList<P2>, double, double> slope, Func<List<P2>, float, double> clearance, List<P2> forbidden, bool[] exclude,
-            Func<int, double> rnd)
+            Func<int, double> rnd, BraidStats stats, ref BraidStats.Stage best)
         {
             // The main stem from the mouth up: points (mouth first), the node of each segment, arc length at each point.
             var stemNodes = new List<int>();
@@ -107,7 +162,12 @@ namespace RiverFeatures.Rivers
             double total = arc[^1];
             double reachLen = o.MinReach * (1 + 0.5 * rnd(1));
             double first = o.KeepClear, last = total - o.KeepClear - reachLen;
-            if (!(reachLen > 0) || last < first) return null;
+            if (stats != null)
+            {
+                stats.MaxStemLength = BraidStats.Max(stats.MaxStemLength, total);
+                stats.NeededLength = BraidStats.Max(stats.NeededLength, 2 * o.KeepClear + reachLen);
+            }
+            if (!(reachLen > 0) || last < first) { Furthest(ref best, BraidStats.Stage.StemTooShort); return null; }
 
             // Candidate starts every 40 blocks, beginning at a rolled offset (deterministic); the first that passes is kept.
             int candidates = (int)Math.Floor((last - first) / 40) + 1;
@@ -116,7 +176,9 @@ namespace RiverFeatures.Rivers
             for (int c = 0; c < candidates; c++)
             {
                 double s0 = first + 40 * ((c + offset) % candidates);
-                var b = TryReach(nodes, stemNodes, pts, arc, s0, s0 + reachLen, count, riversMaxSize, o, slope, clearance, forbidden, exclude, rnd);
+                var b = TryReach(nodes, stemNodes, pts, arc, s0, s0 + reachLen, count, riversMaxSize, o, slope, clearance, forbidden, exclude, rnd, out var stage, stats);
+                Furthest(ref best, stage);
+                if (stats != null) stats.Rejected[(int)stage]++;
                 if (b != null) return b with { Root = root };
             }
             return null;
@@ -124,9 +186,10 @@ namespace RiverFeatures.Rivers
 
         static BraidReach TryReach(IReadOnlyList<NetNode> nodes, List<int> stemNodes, List<P2> pts, List<double> arc, double s0, double s1,
             int count, float riversMaxSize, BraidOptions o, Func<IReadOnlyList<P2>, double, double> slope, Func<List<P2>, float, double> clearance,
-            List<P2> forbidden, bool[] exclude, Func<int, double> rnd)
+            List<P2> forbidden, bool[] exclude, Func<int, double> rnd, out BraidStats.Stage stage, BraidStats stats = null)
         {
-            // The reach polyline and its nodes.
+            // The reach polyline and its nodes. stage = the rule that rejects (Placed when accepted).
+            stage = BraidStats.Stage.Dry;
             var reach = new List<P2> { At(pts, arc, s0) };
             var reachNodes = new List<int>();
             float stemSize = float.MaxValue;
@@ -140,21 +203,36 @@ namespace RiverFeatures.Rivers
                 if (arc[k + 1] < s1) reach.Add(pts[k + 1]);
             }
             reach.Add(At(pts, arc, s1));
+            stage = BraidStats.Stage.Narrow;
+            if (stats != null && reachNodes.Count > 0)
+            {
+                stats.MaxStemSize = BraidStats.Max(stats.MaxStemSize, stemSize);
+                stats.NeededSize = BraidStats.Max(stats.NeededSize, o.MinWidthShare * riversMaxSize);
+            }
             if (reachNodes.Count == 0 || stemSize < o.MinWidthShare * riversMaxSize) return null;
 
             // Clear of the mouth, sources, confluences, lakes and earlier features.
+            stage = BraidStats.Stage.NearFeature;
             foreach (var f in forbidden)
                 if (DistToPolyline(f, reach) < o.KeepClear) return null;
 
             // A flat valley floor: the stem's centre line and both valley lines.
             double s = slope(reach, 0);
-            if (double.IsNaN(s) || s > o.MaxSlope) return null;
+            stage = BraidStats.Stage.SlopeUnknown;
+            if (double.IsNaN(s)) return null;
+            if (stats != null) stats.MinCentreSlope = BraidStats.Min(stats.MinCentreSlope, s);
+            stage = BraidStats.Stage.CentreSlope;
+            if (s > o.MaxSlope) return null;
             double valley = o.ValleyFlatWidth * 2 * stemSize;
             foreach (int side in new[] { 1, -1 })
             {
                 var line = Offset(reach, side * valley);
                 double sv = slope(line, Math.Max(0, valley - stemSize));
-                if (double.IsNaN(sv) || sv > o.MaxSlope) return null;
+                stage = BraidStats.Stage.SlopeUnknown;
+                if (double.IsNaN(sv)) return null;
+                if (stats != null) stats.MinValleySlope = BraidStats.Min(stats.MinValleySlope, sv);
+                stage = BraidStats.Stage.ValleySlope;
+                if (sv > o.MaxSlope) return null;
             }
 
             // Sub-channels: alternate sides (first side rolled), stacked outward; each bar o.LateralMin..Max x the stem width.
@@ -201,18 +279,22 @@ namespace RiverFeatures.Rivers
                         var nd = nodes[n];
                         double edge = RiverNet.DistToSegment(p, nd.Start, nd.End) - Math.Max(nd.StartSize, nd.EndSize) - sub;
                         bool stem = stemNodes.Contains(n);
-                        if (stem) { if (!atEnd && edge < minGap) return null; }
-                        else if (edge < o.TreeClearance) return null;
+                        if (stem) { if (!atEnd && edge < minGap) { stage = BraidStats.Stage.StemGap; return null; } }
+                        else if (edge < o.TreeClearance) { stage = BraidStats.Stage.TreeGap; return null; }
                     }
                     if (atEnd) continue;
                     for (int k = 0; k < channels.Count; k++)
-                        if (k != j && DistToPolyline(p, channels[k]) - 2 * sub < minGap) return null;
+                        if (k != j && DistToPolyline(p, channels[k]) - 2 * sub < minGap) { stage = BraidStats.Stage.ChannelGap; return null; }
                 }
-                if (clearance != null && clearance(channels[j], sub) < o.TreeClearance) return null;
+                if (clearance != null && clearance(channels[j], sub) < o.TreeClearance) { stage = BraidStats.Stage.Clearance; return null; }
             }
+
+            stage = BraidStats.Stage.Placed;
 
             return new BraidReach(reach, channels, stemSize, sub, count, At(pts, arc, (s0 + s1) * 0.5), reachNodes, -1);
         }
+
+        static void Furthest(ref BraidStats.Stage best, BraidStats.Stage s) { if (s > best) best = s; }
 
         /// <summary>Lateral wobble at distance x along a Meander path built from (0,0) to (len,0): its Z, linearly interpolated.</summary>
         static double WobbleAt(List<P2> w, double x)

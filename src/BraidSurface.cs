@@ -117,11 +117,14 @@ namespace RiverFeatures
                     int i = z * N + x;
                     if (c.Touched[i] || c.NearLake[i] || c.Excl.NearStructure[i] || c.Excl.WaterTopAt(x, z) >= 0) continue;
                     int h = c.Heights.Raw(x, z);
-                    if (h < sea - 1 || h > sea + 1) continue;
                     int wx = c.BaseX + x, wz = c.BaseZ + z;
                     double edge = double.NaN;
                     foreach (var zn in near)
                         if (zn.Between(wx + 0.5, wz + 0.5, out double e) && (double.IsNaN(edge) || e < edge)) edge = e;
+                    if (double.IsNaN(edge)) continue;
+                    // Diagnostics: bar columns left alone because the ground is outside sea - 1 .. sea + 1.
+                    if (h > sea + 1) { c.Stats.BraidTooHigh++; continue; }
+                    if (h < sea - 1) { c.Stats.BraidTooLow++; continue; }
                     var surf = Decide(edge, h, sea);
                     if (surf == Surface.None) continue;
                     Block top;
