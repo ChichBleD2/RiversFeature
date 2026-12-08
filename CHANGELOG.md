@@ -35,6 +35,14 @@
 - Rapids dammed the river: the band's bed ended at the water surface block (sea level - 1), so the river was split into
   separate pools by a dry bar of gravel and stone. The bed now stays at least one block under the water (top block at
   sea level - 2 or lower) across the band and its ramps.
+- Rapids could lose or block their flow channel. Rivers carves each node along three jittered segments (up to 40
+  blocks sideways, `segmentsInRiver` / `segmentOffset`), but rapids laid their open lane, groove and rocks out across
+  the node's straight axis, so on a bending river the lane could sit on the bank while rocks filled the real channel.
+  Rapids now follow the carved centre line, the same for the bed and the rocks, and the channel comes first: a lane of
+  max(5 blocks, 30% of the channel width) plus one column each side is never given rocks, rocks fill at most 60% of the
+  rest (the excess is skipped), and rivers too narrow for lane and rocks get no rocks. Rocks fade in from none at both
+  ends of the band; the ramps rise at most half a block per block and the rapid keeps 40 blocks from its node's ends,
+  so the bed meets the river upstream and downstream without a step.
 - Braided side channels had the same off-by-one bed cap: 1-deep side channels had no water and 2-deep ones only one
   block. They now use the rapids bed cap, so they hold 1 or 2 blocks of water as planned.
 - The 1.0.1 version bump had also relabelled 1.0.0 history. The 1.0.0 changelog heading is restored, and messages and

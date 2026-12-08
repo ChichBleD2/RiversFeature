@@ -4,65 +4,88 @@ using System.Collections.Generic;
 namespace RiverFeatures.Rivers
 {
     /// <summary>
-    /// 1.1 rapids, Layer C: where the rocks of a rapid go. A grid over the rapid (rows along the river, columns across it,
-    /// the centre column on the rapid's axis) gets scattered rock features: low gravel or cobble bars on the bed (under the
-    /// water) and boulders (1 to <see cref="MaxBoulder"/> columns each, apart from each other) that reach the water surface.
-    /// Features cover the target share of the grid (0.25 to 0.45 is sensible), placed in clumps by value noise, never in the
-    /// open lane (<see cref="LaneHalf"/> columns each side of the centre), so every cross-section keeps a lane of open water
-    /// at least 2 x LaneHalf + 1 blocks wide. With lateral flow (RapidCorridor) the lane follows the corridor and the rocks
-    /// gather on the side away from it. Pure and deterministic.
+    /// 1.1 rapids, Layer C: where the rocks of a rapid go, AFTER the flow channel is fixed. A grid over the band (rows along
+    /// the river from the band's downstream end, columns across it, column <c>half</c> on the carved centre line, RapidPath)
+    /// gets scattered rock features: low gravel or cobble bars on the bed (under the water) and boulders (1 to
+    /// <see cref="MaxBoulder"/> columns each, apart from each other) that reach the water surface.
+    /// <para>
+    /// Channel first: the open lane (half-width <c>laneHalf</c> around the corridor centre of each row, RapidCorridor) and one
+    /// more column on each side are never candidates, whatever the density; rocks only fill what is left, at most
+    /// <see cref="MaxFill"/> of it (excess is skipped, the lane never shrinks). A river too narrow for lane, margin and two
+    /// rock columns gets no rocks. Rock probability fades in from 0 at both band ends over <c>fadeIn</c> / <c>fadeOut</c> rows
+    /// (smoothstep), so the rapid starts and ends cleanly. Clumps come from value noise, ranked so the probability is exact;
+    /// <c>bias</c> packs more rocks on the side away from the corridor. Pure and deterministic.
+    /// </para>
     /// </summary>
     public static class RapidRocks
     {
         public enum Rock : byte { None, Bar, Boulder }
 
-        /// <summary>Columns each side of the centre kept free of rocks: the open lane is 2 x LaneHalf + 1 = 5 blocks wide.</summary>
-        public const int LaneHalf = 2;
+        /// <summary>Least lane half-width: the open lane is at least 2 x 2.5 = 5 columns.</summary>
+        public const double MinLaneHalf = 2.5;
         /// <summary>Largest boulder, in columns.</summary>
         public const int MaxBoulder = 3;
         /// <summary>Share of rock features that are boulders (the rest are bars on the bed).</summary>
         public const double BoulderShare = 0.4;
-        /// <summary>At most this share of the columns outside the lane gets a feature (narrow rivers stay passable at the sides too).</summary>
-        public const double MaxOffLaneFill = 0.8;
+        /// <summary>At most this share of the rock-candidate columns (outside the lane and its margin) gets a feature.</summary>
+        public const double MaxFill = 0.6;
         /// <summary>Lateral flow: how strongly rocks favour the side away from the corridor (added to the noise across the half-width).</summary>
         public const double SideWeight = 0.35;
 
-        /// <summary>A column <paramref name="x"/> blocks across (signed) is in the open lane centred on <paramref name="centre"/>: at least 2 x LaneHalf + 1 columns.</summary>
-        public static bool InLane(int x, double centre) => Math.Abs(x - centre) <= LaneHalf + 0.5;
+        /// <summary>A column <paramref name="x"/> blocks across (signed) is in the open lane centred on <paramref name="centre"/>.</summary>
+        public static bool InLane(int x, double centre, double laneHalf = MinLaneHalf) => Math.Abs(x - centre) <= Math.Max(MinLaneHalf, laneHalf);
+
+        /// <summary>No rock in the lane or within one column of its edge.</summary>
+        public static bool RockFree(int x, double centre, double laneHalf = MinLaneHalf) => Math.Abs(x - centre) <= Math.Max(MinLaneHalf, laneHalf) + 1;
+
+        /// <summary>Rock probability factor at <paramref name="row"/> of <paramref name="length"/>: 0 at both end rows, smoothstep up over fadeIn / fadeOut rows, 1 in between.</summary>
+        public static double Fade(int row, int length, double fadeIn, double fadeOut)
+        {
+            double a = fadeIn > 0 ? row / fadeIn : 1, b = fadeOut > 0 ? (length - 1 - row) / fadeOut : 1;
+            double t = Math.Clamp(Math.Min(a, b), 0, 1);
+            return t * t * (3 - 2 * t);
+        }
 
         /// <summary>
-        /// Rock grid [row along, column across] for a rapid <paramref name="length"/> rows long and 2 x <paramref name="half"/> + 1
-        /// columns wide (column <paramref name="half"/> is the centre). <paramref name="target"/>: share of all cells with a feature.
-        /// Lateral flow: <paramref name="laneCentre"/> (row -&gt; signed blocks across, column - half) moves the open lane with the
-        /// corridor (null = centred), and <paramref name="bias"/> (+1 corridor on the positive side, -1 negative, 0 none) packs
-        /// more rocks on the opposite side and fewer on the corridor side.
+        /// Rock grid [row along, column across] for a band <paramref name="length"/> rows long and 2 x <paramref name="half"/> + 1
+        /// columns wide (column <paramref name="half"/> is the centre line). <paramref name="target"/>: wanted share of all cells
+        /// with a feature (reached only where the area outside the corridor allows it). <paramref name="laneCentre"/>: row -&gt;
+        /// corridor centre, signed blocks across (null = centred).
         /// </summary>
-        public static Rock[,] Place(int length, int half, long seed, double target, Func<int, double> laneCentre = null, int bias = 0)
+        public static Rock[,] Place(int length, int half, long seed, double target, Func<int, double> laneCentre = null, int bias = 0,
+            double laneHalf = MinLaneHalf, double fadeIn = 0, double fadeOut = 0)
         {
             length = Math.Max(0, length); half = Math.Max(0, half);
             int width = 2 * half + 1;
             var g = new Rock[length, width];
-            if (length == 0) return g;
+            if (length == 0 || target <= 0) return g;
+            laneHalf = Math.Max(MinLaneHalf, laneHalf);
+            if (half < laneHalf + 3) return g;               // no room for rocks beside lane and margin: keep the channel
 
-            var cells = new List<(double v, int a, int s)>();
+            var cells = new List<(double v, double fade, int a, int s)>();
+            double fadeSum = 0;
             for (int a = 0; a < length; a++)
             {
+                double f = Fade(a, length, fadeIn, fadeOut);
+                if (f <= 0) continue;
                 double c = laneCentre == null ? 0 : laneCentre(a);
                 for (int s = 0; s < width; s++)
                 {
-                    if (InLane(s - half, c)) continue;
+                    if (RockFree(s - half, c, laneHalf)) continue;
                     double v = Noise(seed, a, s, 4.0, 3.0, 11) * 0.8 + RiverNet.Hash01(seed, a, s, 13) * 0.2;
                     if (bias != 0 && half > 0) v -= SideWeight * Math.Sign(bias) * (s - half) / (double)half;
-                    cells.Add((v, a, s));
+                    cells.Add((v, f, a, s));
+                    fadeSum += f;
                 }
             }
-            int k = (int)Math.Round(Math.Clamp(target, 0, 1) * length * width);
-            k = Math.Min(k, (int)(cells.Count * MaxOffLaneFill));
-            if (k <= 0) return g;
-            cells.Sort((x, y) => y.v != x.v ? y.v.CompareTo(x.v) : x.a != y.a ? x.a.CompareTo(y.a) : x.s.CompareTo(y.s));
-            for (int i = 0; i < k; i++)
+            if (cells.Count == 0 || fadeSum <= 0) return g;
+            double p = Math.Min(MaxFill, Math.Clamp(target, 0, 1) * length * width / fadeSum);
+            cells.Sort((x, y) => x.v != y.v ? x.v.CompareTo(y.v) : x.a != y.a ? x.a.CompareTo(y.a) : x.s.CompareTo(y.s));
+            for (int i = 0; i < cells.Count; i++)
             {
                 var c = cells[i];
+                double u = (i + 0.5) / cells.Count;                 // rank: uniform, clumps kept (rank follows the noise)
+                if (u < 1 - p * c.fade) continue;
                 g[c.a, c.s] = Noise(seed, c.a, c.s, 3.0, 3.0, 17) < BoulderShare ? Rock.Boulder : Rock.Bar;
             }
             SplitBoulders(g);

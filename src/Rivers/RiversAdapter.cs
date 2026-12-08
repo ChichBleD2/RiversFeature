@@ -181,6 +181,38 @@ namespace RiverFeatures.Rivers
             return node;
         }
 
+        /// <summary>
+        /// The node's carved centre line: its segments' startPos and endPos in order (RiverNode.segments, RiverSegment.startPos /
+        /// endPos, Rivers-local), or Start -&gt; End when the segments cannot be read.
+        /// </summary>
+        public List<P2> Polyline(object node)
+        {
+            var list = new List<P2>();
+            try
+            {
+                segStart ??= TSegment.GetField("startPos", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                segEnd ??= TSegment.GetField("endPos", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+                if (segStart != null && segEnd != null && NodeSegments.GetValue(node) is Array segs && segs.Length > 0)
+                {
+                    for (int i = 0; i < segs.Length; i++)
+                    {
+                        var sg = segs.GetValue(i);
+                        if (sg == null) { list.Clear(); break; }
+                        if (i == 0) list.Add(P((Vector2d)segStart.GetValue(sg)));
+                        list.Add(P((Vector2d)segEnd.GetValue(sg)));
+                    }
+                }
+            }
+            catch (Exception) { list.Clear(); }
+            if (list.Count < 2)
+            {
+                list.Clear();
+                list.Add(P((Vector2d)NodeStart.GetValue(node)));
+                list.Add(P((Vector2d)NodeEnd.GetValue(node)));
+            }
+            return list;
+        }
+
         public MethodInfo AddLake; // RiverRegion.AddLake(int minSize, int maxSize, River river, RiverNode parent, double angle)
 
         /// <summary>

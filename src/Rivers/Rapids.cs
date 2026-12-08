@@ -28,6 +28,12 @@ namespace RiverFeatures.Rivers
         public double KeepClear = 150;
         /// <summary>Water depth over the band (blocks below the water surface).</summary>
         public int BedDepth = 1;
+        /// <summary>
+        /// Least distance (blocks) from the rapid to each end of its node: past the ramps the cap keeps rising (MaxRise blocks per
+        /// block) until it reaches Rivers' own depth, which must happen inside the node so the bed meets the river upstream and
+        /// downstream without a step at the node boundary.
+        /// </summary>
+        public double EndMargin = 40;
         /// <summary>Extra depth (blocks) of a narrow groove along the channel centre through the band, so a deeper lane always stays open.</summary>
         public int ThalwegDepth = 2;
     }
@@ -79,8 +85,8 @@ namespace RiverFeatures.Rivers
                 double rin = o.RampMin + (o.RampMax - o.RampMin) * rnd(i, 3);
                 double rout = o.RampMin + (o.RampMax - o.RampMin) * rnd(i, 4);
                 double total = rin + band + rout, len = n.Length;
-                if (len < total + 2) continue;
-                double s0 = 1 + (len - total - 2) * rnd(i, 5);              // where the downstream ramp starts
+                if (len < total + 2 * o.EndMargin) continue;
+                double s0 = o.EndMargin + (len - total - 2 * o.EndMargin) * rnd(i, 5);              // where the downstream ramp starts
                 var dir = n.UpDir;
                 var a = n.Start + dir * s0; var b = n.Start + dir * (s0 + total);
                 bool clear = true;
@@ -125,7 +131,13 @@ namespace RiverFeatures.Rivers
         /// <summary>Top solid block of the bed under Rivers' carve for a bank factor (same arithmetic as Rivers, int truncation included).</summary>
         public static int BedTop(double bankFactor, int sea, int heightBoost, int aboveSea) => sea + heightBoost - (int)(bankFactor * aboveSea);
 
-        /// <summary>Per-block rise of the cap over a ramp of <paramref name="ramp"/> blocks: one block per block at 8, gentler for longer ramps.</summary>
-        public static double RisePerBlock(double ramp, int aboveSea) => 1.0 / Math.Max(1, aboveSea) / Math.Max(1, ramp / 8.0);
+        /// <summary>Per-block rise of the cap over a ramp of <paramref name="ramp"/> blocks: MaxRise blocks per block up to 16, gentler for longer ramps.</summary>
+        public static double RisePerBlock(double ramp, int aboveSea) => MaxRise / Math.Max(1, aboveSea) / Math.Max(1, ramp / 16.0);
+
+        /// <summary>
+        /// Steepest rise of the bed cap along the river, blocks per block (channel first: half a block, so the ramp plus the
+        /// groove's sideways slope, at most ~0.48, never makes a step of two blocks between neighbouring columns).
+        /// </summary>
+        public const double MaxRise = 0.5;
     }
 }

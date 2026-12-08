@@ -53,7 +53,7 @@ namespace RiverFeatures.Tests.Rivers
             foreach (var c in Many())
                 for (double a = -5; a <= End(c); a += 0.25)
                 {
-                    double edge = Math.Abs(c.Centre(a)) + RapidCorridor.CorridorHalf;
+                    double edge = Math.Abs(c.Centre(a)) + RapidCorridor.CorridorHalf(c.Half);
                     double clear = c.Half - edge;
                     Assert.True(clear >= RapidCorridor.Clearance(c.Half) - 1e-9 || Math.Abs(c.Centre(a)) < 1e-9,
                         $"half {c.Half}: corridor edge {edge:0.00} leaves {clear:0.00}");
@@ -148,9 +148,9 @@ namespace RiverFeatures.Tests.Rivers
             foreach (var c in Many().Where(c => c.Bias != 0 && c.Half >= 10))
             {
                 int half = (int)Math.Ceiling(c.Half);
-                double from = c.BandFrom * 0.5;
-                int len = (int)Math.Ceiling(c.BandTo + 8 - from);
-                var g = RapidRocks.Place(len, half, 99 + total, 0.35, row => c.Centre(from + row + 0.5), c.Bias);
+                double from = c.BandFrom;
+                int len = (int)Math.Ceiling(c.BandTo - from);
+                var g = RapidRocks.Place(len, half, 99 + total, 0.35, row => c.Centre(from + row + 0.5), c.Bias, c.Lane, 8, 8);
                 int rocks = 0, corridorSide = 0, otherSide = 0;
                 for (int a = 0; a < len; a++)
                 {
@@ -159,7 +159,7 @@ namespace RiverFeatures.Tests.Rivers
                     for (int s = 0; s < 2 * half + 1; s++)
                     {
                         int x = s - half;
-                        if (RapidRocks.InLane(x, centre)) Assert.Equal(Rock.None, g[a, s]);
+                        if (RapidRocks.RockFree(x, centre, c.Lane)) Assert.Equal(Rock.None, g[a, s]);
                         if (g[a, s] != Rock.None)
                         {
                             rocks++;
@@ -171,7 +171,7 @@ namespace RiverFeatures.Tests.Rivers
                     Assert.True(best >= 5);
                 }
                 double share = rocks / (double)g.Length;
-                Assert.InRange(share, 0.25, 0.45);
+                Assert.InRange(share, 0.1, 0.45);
                 total++;
                 if (otherSide > corridorSide) denser++;
             }

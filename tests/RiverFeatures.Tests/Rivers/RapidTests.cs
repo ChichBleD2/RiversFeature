@@ -107,7 +107,7 @@ namespace RiverFeatures.Tests.Rivers
                 double step = Math.Abs(Rapids.BandCap(s + 1, 40, 80, cap, rIn, rOut) - Rapids.BandCap(s, 40, 80, cap, rIn, rOut)) * above;
                 Assert.True(step <= 1 + 1e-9);
             }
-            Assert.Equal(cap + 8.0 / above, Rapids.BandCap(32, 40, 80, cap, rIn, rOut), 12);    // 8-block ramp: 1 block per block
+            Assert.Equal(cap + 4.0 / above, Rapids.BandCap(32, 40, 80, cap, rIn, rOut), 12);    // ramps rise half a block per block
             Assert.Equal(cap + 8.0 / above, Rapids.BandCap(96, 40, 80, cap, rIn, rOut), 12);    // 16-block ramp: half as steep
         }
 
@@ -124,11 +124,11 @@ namespace RiverFeatures.Tests.Rivers
         public void Surface_CobblesInTheBand_LooseRockSparselyOnTheBanks()
         {
             var z = new RapidZone(0, 0, 0, 100, 10, 70, 8);   // ramps 0..10 and 70..100
-            Assert.Equal(5, z.RocksFrom, 9);
-            Assert.Equal(85, z.RocksTo, 9);
-            var g = new RapidRocks.Rock[80, 17];                    // rows from along 5, centre column 8
-            g[35, 11] = RapidRocks.Rock.Bar;                        // along 40, 3 to the left
-            g[35, 5] = RapidRocks.Rock.Boulder;                     // along 40, 3 to the right
+            Assert.Equal(10, z.RocksFrom, 9);
+            Assert.Equal(70, z.RocksTo, 9);
+            var g = new RapidRocks.Rock[60, 17];                    // rows from along 10 (band only), centre column 8
+            g[30, 11] = RapidRocks.Rock.Bar;                        // along 40, 3 to the left
+            g[30, 5] = RapidRocks.Rock.Boulder;                     // along 40, 3 to the right
             g[0, 11] = RapidRocks.Rock.Bar;
             Assert.Equal(RapidSurface.Bed.Cobble, RapidSurface.DecideBed(40, 3, z, g, 0.1));
             Assert.Equal(RapidSurface.Bed.Gravel, RapidSurface.DecideBed(40, 3, z, g, 0.9));
@@ -136,8 +136,9 @@ namespace RiverFeatures.Tests.Rivers
             Assert.Equal(RapidSurface.Bed.None, RapidSurface.DecideBed(40, 0, z, g, 0.1));    // the open lane
             Assert.Equal(RapidSurface.Bed.None, RapidSurface.DecideBed(40, 20, z, g, 0.1));   // outside the channel
             Assert.Equal(RapidSurface.Bed.None, RapidSurface.DecideBed(-5, 3, z, g, 0.1));    // before the ramp
-            Assert.Equal(RapidSurface.Bed.None, RapidSurface.DecideBed(95, 3, z, g, 0.1));    // outer half of the upstream ramp
-            Assert.Equal(RapidSurface.Bed.Cobble, RapidSurface.DecideBed(5.5, 3, z, g, 0.1));
+            Assert.Equal(RapidSurface.Bed.None, RapidSurface.DecideBed(95, 3, z, g, 0.1));    // the upstream ramp: no rocks outside the band
+            Assert.Equal(RapidSurface.Bed.Cobble, RapidSurface.DecideBed(10.5, 3, z, g, 0.1));
+            Assert.Equal(RapidSurface.Bed.None, RapidSurface.DecideBed(8, 3, z, g, 0.1));     // the downstream ramp
             // Boulders: up to the water surface (top block 137), one may poke out; too deep water gets none.
             Assert.Equal(137, RapidSurface.BoulderTop(135, 137, 0.9));
             Assert.Equal(138, RapidSurface.BoulderTop(135, 137, 0.1));

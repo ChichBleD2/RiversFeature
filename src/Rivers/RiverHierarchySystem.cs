@@ -1003,19 +1003,25 @@ namespace RiverFeatures.Rivers
                 foreach (var r in rapids)
                 {
                     var n = net[r.Node];
+                    // Channel first: the rapid follows the centre line Rivers carves (its jittered segments), the same path
+                    // for the bed (Layer B) and the rocks (Layer C).
+                    var path = new RapidPath(rv.Polyline(nodes[r.Node]));
+                    double aAlong = r.BandFrom - r.RampIn, bandFrom = r.BandFrom, bandTo = r.BandTo, total = r.RampIn + (r.BandTo - r.BandFrom) + r.RampOut;
                     if (dryOn)
                         DryChannels.Register(nodes[r.Node], new DryChannels.Info
                         {
                             Band = true, Cap = Rapids.BedCap(HeightBoost(loaded), above, o.BedDepth),
-                            Corridor = r.Corridor, CorridorFrom = r.BandFrom - r.RampIn, BankPerBlock = 1.0 / above,
+                            Corridor = r.Corridor, CorridorFrom = aAlong, BankPerBlock = 1.0 / above, Path = path,
                             Start = new Vector2d(n.Start.X, n.Start.Z), End = new Vector2d(n.End.X, n.End.Z),
-                            BandFrom = r.BandFrom, BandTo = r.BandTo,
+                            BandFrom = bandFrom, BandTo = bandTo,
                             RateIn = Rapids.RisePerBlock(r.RampIn, above), RateOut = Rapids.RisePerBlock(r.RampOut, above),
                         });
-                    RapidZones.Add(origin.X + r.Mid.X, origin.Z + r.Mid.Z, new RapidZone(origin.X + r.A.X, origin.Z + r.A.Z, origin.X + r.B.X, origin.Z + r.B.Z,
-                        r.RampIn, r.RampIn + (r.BandTo - r.BandFrom), r.Size, r.Corridor));
+                    var a = path.PointAtAlong(aAlong) + origin; var b = path.PointAtAlong(aAlong + total) + origin;
+                    var mid = path.PointAtAlong((bandFrom + bandTo) * 0.5) + origin;
+                    RapidZones.Add(mid.X, mid.Z, new RapidZone(a.X, a.Z, b.X, b.Z, bandFrom - aAlong, bandTo - aAlong, r.Size, r.Corridor,
+                        path.Offset(origin), aAlong, total));
                     CountOnce(ref statRapids);
-                    LogOnce(origin.X + r.Mid.X, origin.Z + r.Mid.Z, "rapids");
+                    LogOnce(mid.X, mid.Z, "rapids");
                 }
             }
             catch (Exception e)

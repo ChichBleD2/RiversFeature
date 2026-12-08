@@ -10,7 +10,7 @@ namespace RiverFeatures.Rivers
     /// <para>
     /// The corridor centre is 0 on the ramps, eases out to <see cref="Offset"/> over <see cref="Ease"/> blocks at each end of
     /// the band (smoothstep), with a gentle sway on top, both scaled by the ease so nothing jumps at the band's ends. Its outer
-    /// edge (centre + <see cref="CorridorHalf"/>) always keeps <see cref="Clearance"/> from the channel edge, so the groove
+    /// edge (centre + CorridorHalf) always keeps <see cref="Clearance"/> from the channel edge, so the groove
     /// never cuts into a steep bank. The groove is a cosine profile <see cref="GrooveHalf"/> blocks to each side, whose slope
     /// (GrooveDepth x pi / (2 x GrooveHalf)) and the corridor's sideways drift per block along both stay under one block, so
     /// no two neighbouring bed columns differ by more than one block. Pure and deterministic.
@@ -18,20 +18,26 @@ namespace RiverFeatures.Rivers
     /// </summary>
     public sealed record RapidCorridor
     {
-        /// <summary>Half-width of the corridor: the open lane (5 blocks) and the groove (GrooveHalf) both fit inside.</summary>
-        public const double CorridorHalf = 3.5;
-        /// <summary>Half-width of the groove's cosine profile; at depth 2 its steepest slope is 2 x pi / 7 = 0.9 blocks per block.</summary>
-        public const double GrooveHalf = 3.5;
+        /// <summary>
+        /// Half-width of the guaranteed open lane: the clear width is max(5, 0.3 x channel width) blocks. No rock is placed in
+        /// it or within one column of its edge.
+        /// </summary>
+        public static double LaneHalf(double half) => Math.Max(2.5, 0.3 * half);
+
+        /// <summary>Half-width of the corridor: the lane, its one-column rock-free margin and the groove all fit inside.</summary>
+        public static double CorridorHalf(double half) => Math.Max(GrooveHalf, LaneHalf(half) + 1);
+        /// <summary>Half-width of the groove's cosine profile; at depth 2 its steepest slope is 2 x pi / 13 = 0.48 blocks per block.</summary>
+        public const double GrooveHalf = 6.5;
         /// <summary>Offset magnitude as a share of the channel half-width (before the clearance clamp).</summary>
         public const double MinShare = 0.25, MaxShare = 0.55;
 
-        public double Half, Offset, BandFrom, BandTo, Ease, SwayAmp, SwayWave = 64, SwayPhase, GrooveDepth;
+        public double Half, Lane, Offset, BandFrom, BandTo, Ease, SwayAmp, SwayWave = 64, SwayPhase, GrooveDepth;
 
         /// <summary>Least distance (blocks) from the corridor's outer edge to the channel edge: max(3, 0.15 x channel width).</summary>
         public static double Clearance(double half) => Math.Max(3, 0.3 * half);
 
         /// <summary>Largest |centre| that keeps the corridor Clearance from the channel edge (0 on narrow channels).</summary>
-        public static double MaxOffset(double half) => Math.Max(0, half - CorridorHalf - Clearance(half));
+        public static double MaxOffset(double half) => Math.Max(0, half - CorridorHalf(half) - Clearance(half));
 
         /// <summary>
         /// The corridor of a rapid with channel half-width <paramref name="half"/>, band <paramref name="bandFrom"/>..<paramref name="bandTo"/>
@@ -52,7 +58,7 @@ namespace RiverFeatures.Rivers
             if (ease < 4) { mag = 0; sway = 0; }
             return new RapidCorridor
             {
-                Half = half, Offset = sign * mag, BandFrom = bandFrom, BandTo = bandTo, Ease = Math.Max(ease, 1),
+                Half = half, Lane = LaneHalf(half), Offset = sign * mag, BandFrom = bandFrom, BandTo = bandTo, Ease = Math.Max(ease, 1),
                 SwayAmp = sway, SwayWave = 64 + 32 * hSway, SwayPhase = 2 * Math.PI * hSway, GrooveDepth = Math.Max(0, grooveDepth),
             };
         }

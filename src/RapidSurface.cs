@@ -5,39 +5,72 @@ using Vintagestory.API.Common;
 
 namespace RiverFeatures
 {
-    /// <summary>One rapid as the chunk pass sees it, in WORLD coordinates: the axis A (downstream ramp start) to B (upstream ramp end).</summary>
+    /// <summary>
+    /// One rapid as the chunk pass sees it, in WORLD coordinates. Positions in it come from <see cref="Path"/> (the centre line
+    /// Rivers carves, RapidPath; the same projection Layer B uses for the bed) when set, else from the straight axis A -&gt; B:
+    /// blocks along from A (the downstream ramp start), signed blocks across (positive to the left).
+    /// </summary>
     public sealed class RapidZone
     {
         public double Ax, Az, Bx, Bz;
-        /// <summary>The shallow band itself, blocks along the axis from A; outside it are the ramps.</summary>
+        /// <summary>The shallow band itself, blocks along from A; outside it are the ramps.</summary>
         public double BandFrom, BandTo;
         /// <summary>The channel's half-width (Rivers' size).</summary>
         public double Half;
         /// <summary>Lateral flow: the main corridor across the rapid (null = centred).</summary>
         public RiverFeatures.Rivers.RapidCorridor Corridor;
+        /// <summary>The carved centre line (world coordinates) and where A lies along it; null = the straight axis.</summary>
+        public RiverFeatures.Rivers.RapidPath Path;
+        public double PathFrom;
+        /// <summary>Length from A to B (ramps and band).</summary>
+        public double Length;
         public double MinX, MinZ, MaxX, MaxZ;
 
-        public RapidZone(double ax, double az, double bx, double bz, double bandFrom, double bandTo, double half, RiverFeatures.Rivers.RapidCorridor corridor = null)
+        public RapidZone(double ax, double az, double bx, double bz, double bandFrom, double bandTo, double half, RiverFeatures.Rivers.RapidCorridor corridor = null,
+            RiverFeatures.Rivers.RapidPath path = null, double pathFrom = 0, double length = double.NaN)
         {
-            Corridor = corridor;
+            Corridor = corridor; Path = path; PathFrom = pathFrom;
             Ax = ax; Az = az; Bx = bx; Bz = bz; BandFrom = bandFrom; BandTo = bandTo; Half = half;
+            Length = double.IsNaN(length) ? Math.Sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az)) : length;
             double r = half + RapidSurface.BankReach + 4;
             MinX = Math.Min(ax, bx) - r; MaxX = Math.Max(ax, bx) + r;
             MinZ = Math.Min(az, bz) - r; MaxZ = Math.Max(az, bz) + r;
+            if (path != null)
+                for (double s = pathFrom; s <= pathFrom + Length + 4; s += 4)
+                {
+                    var p = path.PointAtAlong(Math.Min(s, pathFrom + Length));
+                    MinX = Math.Min(MinX, p.X - r); MaxX = Math.Max(MaxX, p.X + r);
+                    MinZ = Math.Min(MinZ, p.Z - r); MaxZ = Math.Max(MaxZ, p.Z + r);
+                }
         }
 
-        /// <summary>Signed version of Frame: blocks sideways, positive to the left of A -&gt; B.</summary>
+        /// <summary>(x, z) in the rapid's frame: blocks along from A (may be outside 0..Length) and signed blocks across (left positive).</summary>
         public (double along, double side) FrameSigned(double x, double z)
         {
+            if (Path != null)
+            {
+                var (s, d) = Path.Project(x, z);
+                return (s - PathFrom, d);
+            }
             double dx = Bx - Ax, dz = Bz - Az, len = Math.Sqrt(dx * dx + dz * dz);
             if (len < 1e-9) return (0, 0);
             double ux = dx / len, uz = dz / len, px = x - Ax, pz = z - Az;
             return (px * ux + pz * uz, -px * uz + pz * ux);
         }
 
-        /// <summary>Rows along the axis covered by the rock grid: the band and the inner half of each ramp.</summary>
-        public double RocksFrom => BandFrom * 0.5;
-        public double RocksTo => BandTo + (Frame(Bx, Bz).length - BandTo) * 0.5;
+        /// <summary>(x, z) in the rapid's frame with the unsigned distance across, and the rapid's length.</summary>
+        public (double along, double side, double length) Frame(double x, double z)
+        {
+            var (a, s) = FrameSigned(x, z);
+            return (a, Math.Abs(s), Length);
+        }
+
+        /// <summary>Rows covered by the rock grid: the band only (rocks fade in from 0 at its ends).</summary>
+        public double RocksFrom => BandFrom;
+        public double RocksTo => BandTo;
+
+        /// <summary>Half-width of the guaranteed open lane.</summary>
+        public double LaneHalf => Corridor?.Lane ?? RiverFeatures.Rivers.RapidCorridor.LaneHalf(Half);
 
         RiverFeatures.Rivers.RapidRocks.Rock[,] rocks;
         readonly object rocksLock = new object();
@@ -51,21 +84,14 @@ namespace RiverFeatures
                 long ax = (long)Math.Round(Ax), az = (long)Math.Round(Az);
                 long seed = worldSeed * 1000003L + ax * 73856093L + az * 19349663L;
                 double target = 0.30 + 0.10 * RiverFeatures.Rivers.RiverNet.Hash01(worldSeed, ax, az, 1301);
-                int length = Math.Max(1, (int)Math.Ceiling(RocksTo - RocksFrom));
+                double band = RocksTo - RocksFrom;
+                int length = Math.Max(1, (int)Math.Ceiling(band));
                 var cor = Corridor; double from = RocksFrom;
+                double fadeIn = Math.Min(BandFrom, band / 3), fadeOut = Math.Min(Length - BandTo, band / 3);
                 rocks = RiverFeatures.Rivers.RapidRocks.Place(length, (int)Math.Ceiling(Half), seed, target,
-                    cor == null ? null : row => cor.Centre(from + row + 0.5), cor?.Bias ?? 0);
+                    cor == null ? null : row => cor.Centre(from + row + 0.5), cor?.Bias ?? 0, LaneHalf, fadeIn, fadeOut);
                 return rocks;
             }
-        }
-
-        /// <summary>(x, z) relative to the axis: blocks along it from A (may be outside 0..length) and blocks sideways from it.</summary>
-        public (double along, double side, double length) Frame(double x, double z)
-        {
-            double dx = Bx - Ax, dz = Bz - Az, len = Math.Sqrt(dx * dx + dz * dz);
-            if (len < 1e-9) return (0, Math.Sqrt((x - Ax) * (x - Ax) + (z - Az) * (z - Az)), 0);
-            double ux = dx / len, uz = dz / len, px = x - Ax, pz = z - Az;
-            return (px * ux + pz * uz, Math.Abs(-px * uz + pz * ux), len);
         }
     }
 
