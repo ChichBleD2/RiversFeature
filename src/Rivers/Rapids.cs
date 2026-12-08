@@ -28,6 +28,8 @@ namespace RiverFeatures.Rivers
         public double KeepClear = 150;
         /// <summary>Water depth over the band (blocks below the water surface).</summary>
         public int BedDepth = 1;
+        /// <summary>Extra depth (blocks) of a narrow groove along the channel centre through the band, so a deeper lane always stays open.</summary>
+        public int ThalwegDepth = 2;
     }
 
     /// <summary>
@@ -106,6 +108,19 @@ namespace RiverFeatures.Rivers
             if (along > bandTo) return bandCap + (along - bandTo) * rateOut;
             return bandCap;
         }
+
+        /// <summary>
+        /// Bank-factor cap that leaves <paramref name="waterDepth"/> blocks of water over the bed. Rivers (IL, NewGenTerra /
+        /// RiversApi.ShouldBeCarved) keeps a column solid up to and including baseline - (int)(bankFactor x aboveSea), with
+        /// baseline = sea + heightBoost, and fills carved air below sea with water (top block sea - 1). So the bed top is sea - 1 - waterDepth when
+        /// (int)(cap x aboveSea) = heightBoost + 1 + waterDepth; the + 0.5 keeps the int truncation from losing a block.
+        /// (Before 1.1.0 the rapid cap was (heightBoost + depth) / aboveSea: bed top at sea - 1, the water block itself, a dam.)
+        /// </summary>
+        public static double BedCap(int heightBoost, int aboveSea, int waterDepth)
+            => (heightBoost + 1 + Math.Max(1, waterDepth) + 0.5) / (double)Math.Max(1, aboveSea);
+
+        /// <summary>Top solid block of the bed under Rivers' carve for a bank factor (same arithmetic as Rivers, int truncation included).</summary>
+        public static int BedTop(double bankFactor, int sea, int heightBoost, int aboveSea) => sea + heightBoost - (int)(bankFactor * aboveSea);
 
         /// <summary>Per-block rise of the cap over a ramp of <paramref name="ramp"/> blocks: one block per block at 8, gentler for longer ramps.</summary>
         public static double RisePerBlock(double ramp, int aboveSea) => 1.0 / Math.Max(1, aboveSea) / Math.Max(1, ramp / 8.0);

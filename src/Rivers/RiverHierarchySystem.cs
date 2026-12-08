@@ -997,7 +997,8 @@ namespace RiverFeatures.Rivers
                     if (dryOn)
                         DryChannels.Register(nodes[r.Node], new DryChannels.Info
                         {
-                            Band = true, Cap = BedBankCap(loaded, o.BedDepth),
+                            Band = true, Cap = Rapids.BedCap(HeightBoost(loaded), above, o.BedDepth),
+                            Groove = o.ThalwegDepth > 0, GrooveBank = o.ThalwegDepth > 0 ? o.ThalwegDepth / (double)above : double.NaN,
                             Start = new Vector2d(n.Start.X, n.Start.Z), End = new Vector2d(n.End.X, n.End.Z),
                             BandFrom = r.BandFrom, BandTo = r.BandTo,
                             RateIn = Rapids.RisePerBlock(r.RampIn, above), RateOut = Rapids.RisePerBlock(r.RampOut, above),
@@ -1013,6 +1014,14 @@ namespace RiverFeatures.Rivers
                 rapidsOff = true;
                 sapi?.Logger.Warning("[RiverFeatures] {0}", "rapids failed and are off for the rest of the session (everything else keeps working): " + e);
             }
+        }
+
+        /// <summary>Rivers' heightBoost (8 when it cannot be read).</summary>
+        static int HeightBoost(object riversConfig)
+        {
+            int boost = 8;
+            try { var f = riversConfig?.GetType().GetField("heightBoost"); if (f != null) boost = Convert.ToInt32(f.GetValue(riversConfig)); } catch (Exception) { }
+            return boost;
         }
 
         /// <summary>Bank factor whose carving floor is <paramref name="depthBelowSea"/> blocks below the sea: (heightBoost + depth) / (map height - sea).</summary>

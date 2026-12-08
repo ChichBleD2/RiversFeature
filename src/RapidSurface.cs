@@ -23,6 +23,37 @@ namespace RiverFeatures
             MinZ = Math.Min(az, bz) - r; MaxZ = Math.Max(az, bz) + r;
         }
 
+        /// <summary>Signed version of Frame: blocks sideways, positive to the left of A -&gt; B.</summary>
+        public (double along, double side) FrameSigned(double x, double z)
+        {
+            double dx = Bx - Ax, dz = Bz - Az, len = Math.Sqrt(dx * dx + dz * dz);
+            if (len < 1e-9) return (0, 0);
+            double ux = dx / len, uz = dz / len, px = x - Ax, pz = z - Az;
+            return (px * ux + pz * uz, -px * uz + pz * ux);
+        }
+
+        /// <summary>Rows along the axis covered by the rock grid: the band and the inner half of each ramp.</summary>
+        public double RocksFrom => BandFrom * 0.5;
+        public double RocksTo => BandTo + (Frame(Bx, Bz).length - BandTo) * 0.5;
+
+        RiverFeatures.Rivers.RapidRocks.Rock[,] rocks;
+        readonly object rocksLock = new object();
+
+        /// <summary>The rapid's rock grid (RapidRocks.Place), built once per zone from the world seed and the zone's position.</summary>
+        public RiverFeatures.Rivers.RapidRocks.Rock[,] Rocks(long worldSeed)
+        {
+            lock (rocksLock)
+            {
+                if (rocks != null) return rocks;
+                long ax = (long)Math.Round(Ax), az = (long)Math.Round(Az);
+                long seed = worldSeed * 1000003L + ax * 73856093L + az * 19349663L;
+                double target = 0.30 + 0.10 * RiverFeatures.Rivers.RiverNet.Hash01(worldSeed, ax, az, 1301);
+                int length = Math.Max(1, (int)Math.Ceiling(RocksTo - RocksFrom));
+                rocks = RiverFeatures.Rivers.RapidRocks.Place(length, (int)Math.Ceiling(Half), seed, target);
+                return rocks;
+            }
+        }
+
         /// <summary>(x, z) relative to the axis: blocks along it from A (may be outside 0..length) and blocks sideways from it.</summary>
         public (double along, double side, double length) Frame(double x, double z)
         {
@@ -54,25 +85,50 @@ namespace RiverFeatures
     }
 
     /// <summary>
-    /// 1.1 (RapidsEnabled): the look of a rapid. Under water in the band (and half of each ramp), the bed's top block becomes
-    /// cobblestone of the local rock (gravel where that rock has no cobblestone) mixed with gravel; on the dry banks within
+    /// 1.1 (RapidsEnabled): the look of a rapid. Under water in the band (and half of each ramp), scattered rocks from the
+    /// zone's grid (RapidRocks, about a third of the area, never in the open lane along the axis): bars where the bed's top block
+    /// becomes cobblestone or gravel of the local rock, and small boulders of cobblestone up to the water surface (one block
+    /// may poke out); on the dry banks within
     /// <see cref="BankReach"/> blocks of the channel, a sparse scatter of loose boulders and stones. Block codes are the game's
     /// own (survival blocktypes/stone: cobble/cobblestone.json "cobblestone-{rock}", gravel.json "gravel-{rock}",
-    /// looseboulders.json and loosestones.json "-{rock}-free"); a code the game does not have is skipped. Heights and water
-    /// are never changed; columns near structures or lakes, or already edited, are left alone.
+    /// looseboulders.json and loosestones.json "-{rock}-free"); a code the game does not have is skipped. Heights are never
+    /// changed and water only where a boulder stands; columns near structures or lakes, or already edited, are left alone.
     /// </summary>
     public static class RapidSurface
     {
         public const double BankReach = 4;
-        public enum Bed { None, Cobble, Gravel }
+        public enum Bed { None, Cobble, Gravel, Boulder }
         public enum Loose { None, Boulders, Stones }
 
-        /// <summary>Bed block for an underwater column: in the band (and half of each ramp), within the channel (+2 for Rivers' jitter). hb = hash 0..1.</summary>
-        public static Bed DecideBed(double along, double side, RapidZone z, double hb)
+        /// <summary>
+        /// Phase 2.2a: what an underwater column of the rapid gets, from the zone's rock grid (RapidRocks): nothing (most of
+        /// it, and always the open lane along the axis), a cobble or gravel bar on the bed (hb = hash 0..1), or a boulder.
+        /// <paramref name="side"/> is signed (RapidZone.FrameSigned).
+        /// </summary>
+        public static Bed DecideBed(double along, double side, RapidZone z, RiverFeatures.Rivers.RapidRocks.Rock[,] grid, double hb)
         {
-            double rampIn = z.BandFrom, rampOut = z.Frame(z.Bx, z.Bz).length - z.BandTo;
-            if (along < z.BandFrom - rampIn * 0.5 || along > z.BandTo + rampOut * 0.5 || side > z.Half + 2) return Bed.None;
-            return hb < 0.6 ? Bed.Cobble : Bed.Gravel;
+            if (grid == null) return Bed.None;
+            int row = (int)Math.Floor(along - z.RocksFrom);
+            int half = (grid.GetLength(1) - 1) / 2;
+            int col = (int)Math.Round(side) + half;
+            if (row < 0 || row >= grid.GetLength(0) || col < 0 || col >= grid.GetLength(1)) return Bed.None;
+            return grid[row, col] switch
+            {
+                RiverFeatures.Rivers.RapidRocks.Rock.Boulder => Bed.Boulder,
+                RiverFeatures.Rivers.RapidRocks.Rock.Bar => hb < 0.6 ? Bed.Cobble : Bed.Gravel,
+                _ => Bed.None,
+            };
+        }
+
+        /// <summary>
+        /// Top block of a boulder on a bed at <paramref name="h"/> under water whose top block is <paramref name="waterTop"/>:
+        /// the water surface, or one above it when hp &lt; 0.5 (at most one block pokes out). -1 when the water is deeper than
+        /// RapidRocks.MaxBoulder blocks (a pillar, not a boulder: the column gets a bar instead).
+        /// </summary>
+        public static int BoulderTop(int h, int waterTop, double hp)
+        {
+            if (h >= waterTop || waterTop - h > RiverFeatures.Rivers.RapidRocks.MaxBoulder) return -1;
+            return waterTop + (hp < 0.5 ? 1 : 0);
         }
 
         /// <summary>Loose rock on a dry bank column: within BankReach of the channel edge, along the band, sparse (hl = hash 0..1).</summary>
@@ -107,13 +163,31 @@ namespace RiverFeatures
                         if (waterTop >= 0)
                         {
                             if (h >= waterTop) break;
-                            var bed = DecideBed(along, side, zone, WaterRules.Hash01(c.Seed, wx, wz, 131));
-                            if (bed == Bed.None) continue;
+                            if (along < zone.RocksFrom - 1 || along > zone.RocksTo + 1 || side > zone.Half + 2) continue;
+                            var (_, signed) = zone.FrameSigned(wx + 0.5, wz + 0.5);
+                            var bed = DecideBed(along, signed, zone, zone.Rocks(c.Seed), WaterRules.Hash01(c.Seed, wx, wz, 131));
+                            if (bed == Bed.None) break;
                             if (!LooseTop(c, wx, h, wz)) break;
                             string rock = Rock(c, wx, h, wz);
-                            int id = bed == Bed.Cobble ? First(c.Blocks, "cobblestone-" + rock, "gravel-" + rock, "gravel-granite") : First(c.Blocks, "gravel-" + rock, "gravel-granite");
+                            int top = bed == Bed.Boulder ? BoulderTop(h, waterTop, WaterRules.Hash01(c.Seed, wx, wz, 137)) : -1;
+                            if (bed == Bed.Boulder && top < 0) bed = Bed.Cobble;
+                            int id = bed == Bed.Gravel ? First(c.Blocks, "gravel-" + rock, "gravel-granite")
+                                : bed == Bed.Boulder ? First(c.Blocks, "cobblestone-" + rock, "cobblestone-granite")
+                                : First(c.Blocks, "cobblestone-" + rock, "gravel-" + rock, "gravel-granite");
                             if (id <= 0) break;
                             c.Set(wx, h, wz, id);
+                            if (bed == Bed.Boulder)
+                            {
+                                // The boulder fills the water above the bed up to the surface (Commit clears the fluid layer
+                                // under a solid block) and pokes one block out only where that block is open air.
+                                for (int y = h + 1; y <= Math.Min(top, waterTop); y++) c.Set(wx, y, wz, id);
+                                if (top > waterTop)
+                                {
+                                    Block over;
+                                    try { over = c.Ba.GetBlock(new Vintagestory.API.MathTools.BlockPos(wx, top, wz), BlockLayersAccess.Solid); } catch (Exception) { over = null; }
+                                    if (over != null && over.BlockId == 0) c.Set(wx, top, wz, id);
+                                }
+                            }
                             c.Touched[i] = true;
                             c.Stats.RapidColumns++;
                             break;
