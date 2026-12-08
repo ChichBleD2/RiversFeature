@@ -390,6 +390,8 @@ namespace RiverFeatures
                 }
                 // Stage 2: delta bank character (material, plants) before swamps, which then skip those columns.
                 if (Rivers.RiverHierarchySystem.DeltaSurfaceOn) DeltaSurface.Apply(ctx);
+                // 1.1: gravel bars between braided channels (BraidsEnabled only), also before swamps.
+                if (Rivers.RiverHierarchySystem.BraidSurfaceOn) BraidSurface.Apply(ctx);
                 int swampBefore = (int)ctx.Stats.SwampColumns;
                 SwampPass.Apply(ctx);
                 if (ctx.Stats.SwampColumns - swampBefore >= 64) FeatureLog.Add(ctx.BaseX + 16, ctx.BaseZ + 16, "swamp");

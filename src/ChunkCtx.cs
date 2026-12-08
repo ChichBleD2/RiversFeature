@@ -350,6 +350,8 @@ namespace RiverFeatures
         public long WaterSealed;
         public long SkipSmall;
         public long DeltaColumns, DeltaPlants;
+        /// <summary>1.1 braided reaches: bar columns given gravel or sand (BraidSurface).</summary>
+        public long BraidColumns;
         public long Chunks, LakeColumns, RiverLakeColumns, ShoreShaved, SwampColumns, SwampPockets, SeamFitted, SeamMismatch, Plants, PlantsCleared, SkipStructure, SkipOcean, SkipRiver, SkipProtected, SkipLeak;
         /// <summary>Chunk columns whose handler threw (left as generated); only the first is logged.</summary>
         public long Errors;
@@ -369,6 +371,7 @@ namespace RiverFeatures
             Interlocked.Add(ref SkipSmall, o.SkipSmall);
             Interlocked.Add(ref DeltaColumns, o.DeltaColumns);
             Interlocked.Add(ref DeltaPlants, o.DeltaPlants);
+            Interlocked.Add(ref BraidColumns, o.BraidColumns);
             Interlocked.Add(ref Plants, o.Plants);
             Interlocked.Add(ref PlantsCleared, o.PlantsCleared);
             Interlocked.Add(ref SkipStructure, o.SkipStructure);
@@ -388,7 +391,7 @@ namespace RiverFeatures
         }
 
         public override string ToString() =>
-            $"chunk columns {Chunks}, lake columns {LakeColumns} ({RiverLakeColumns} river-side/flow-through, {ShoreShaved} shore columns eased), swamp columns {SwampColumns} ({SwampPockets} water pockets, {Plants} plants, {SeamFitted} fitted to finished neighbour chunks), blocks sealed beside or under placed water {WaterSealed}, mini-lake columns dropped {SkipSmall}, lake columns decided differently from a finished neighbour {SeamMismatch} (see the lake seam mismatch lines), loose plants cleared {PlantsCleared}, delta bank columns {DeltaColumns} ({DeltaPlants} plants); " +
+            $"chunk columns {Chunks}, lake columns {LakeColumns} ({RiverLakeColumns} river-side/flow-through, {ShoreShaved} shore columns eased), swamp columns {SwampColumns} ({SwampPockets} water pockets, {Plants} plants, {SeamFitted} fitted to finished neighbour chunks), blocks sealed beside or under placed water {WaterSealed}, mini-lake columns dropped {SkipSmall}, lake columns decided differently from a finished neighbour {SeamMismatch} (see the lake seam mismatch lines), loose plants cleared {PlantsCleared}, delta bank columns {DeltaColumns} ({DeltaPlants} plants)" + (BraidColumns > 0 ? $", braid bar columns {BraidColumns}" : "") + "; " +
             $"feature columns skipped: structure or story keep-out {SkipStructure}, ocean {SkipOcean}, river {SkipRiver}, protected (height/slope/rim) {SkipProtected}, would leak or leave a bank {SkipLeak}; errors {Errors}; footprints registered for later structures {FootprintsRegistered}; Rivers flow cleared on still or isolated water columns {FlowCleared}";
     }
 

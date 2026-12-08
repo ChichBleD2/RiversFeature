@@ -155,7 +155,7 @@ namespace RiverFeatures.Rivers
                 foreach (var line in cfg.ApplyWorldSettings(k => api.World.Config?.GetString(k, null)))
                     api.Logger.Notification("[RiverFeatures] {0}", "world setting " + line + " (overrides the mod config for this world).");
                 // GenMaps, landforms and Rivers' valley noise are set up in InitWorldGen; bind on first use (BindTerrain).
-                terrain = null; terrainLogged = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); RiverIndex.Clear(); ResetWorld();
+                terrain = null; terrainLogged = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RiverIndex.Clear(); ResetWorld();
                 // Rivers' oceanThreshold is in BLOCKS of submerged land (RiverConfig.cs comment), compared in SetZoneOceanicity
                 // against oceanMapValue x (MapSizeY / 256, integer division) x 0.33333 (read from IL). Convert it to ocean-map units
                 // (0..255), which OceanAt returns: 30 blocks = map value 90 on a 256- or 320-high world.
@@ -931,6 +931,14 @@ namespace RiverFeatures.Rivers
                     }
                     CountOnce(ref statBraids); CountOnce(ref statBraidChannels, b.Channels.Count);
                     LogOnce(origin.X + b.Mid.X, origin.Z + b.Mid.Z, "braid");
+                    // Gravel bars for the chunk pass (world coordinates): the stem reach and every side channel. Registered on
+                    // every build of the region (a rebuilt region replaces its zone), as deltas are.
+                    var zone = new BraidZone();
+                    var o0 = origin;
+                    List<(double, double)> World(List<P2> pts) => pts.Select(p => (o0.X + p.X, o0.Z + p.Z)).ToList();
+                    zone.AddChannel(World(b.Reach), b.StemSize);
+                    foreach (var ch in b.Channels) zone.AddChannel(World(ch), b.SubSize);
+                    BraidZones.Add(origin.X + b.Mid.X, origin.Z + b.Mid.Z, zone);
                 }
             }
             catch (Exception e)
@@ -956,6 +964,9 @@ namespace RiverFeatures.Rivers
 
         /// <summary>Whether the chunk pass gives delta banks their character (DeltaSurface).</summary>
         public static bool DeltaSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.DeltaSurface && rv != null;
+
+        /// <summary>Whether the chunk pass lays gravel bars in braided reaches (BraidSurface; 1.1, BraidsEnabled).</summary>
+        public static bool BraidSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.BraidsEnabled && rv != null;
 
         static volatile bool dryOn;
 
