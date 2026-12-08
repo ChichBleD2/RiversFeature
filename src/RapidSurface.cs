@@ -13,10 +13,13 @@ namespace RiverFeatures
         public double BandFrom, BandTo;
         /// <summary>The channel's half-width (Rivers' size).</summary>
         public double Half;
+        /// <summary>Lateral flow: the main corridor across the rapid (null = centred).</summary>
+        public RiverFeatures.Rivers.RapidCorridor Corridor;
         public double MinX, MinZ, MaxX, MaxZ;
 
-        public RapidZone(double ax, double az, double bx, double bz, double bandFrom, double bandTo, double half)
+        public RapidZone(double ax, double az, double bx, double bz, double bandFrom, double bandTo, double half, RiverFeatures.Rivers.RapidCorridor corridor = null)
         {
+            Corridor = corridor;
             Ax = ax; Az = az; Bx = bx; Bz = bz; BandFrom = bandFrom; BandTo = bandTo; Half = half;
             double r = half + RapidSurface.BankReach + 4;
             MinX = Math.Min(ax, bx) - r; MaxX = Math.Max(ax, bx) + r;
@@ -49,7 +52,9 @@ namespace RiverFeatures
                 long seed = worldSeed * 1000003L + ax * 73856093L + az * 19349663L;
                 double target = 0.30 + 0.10 * RiverFeatures.Rivers.RiverNet.Hash01(worldSeed, ax, az, 1301);
                 int length = Math.Max(1, (int)Math.Ceiling(RocksTo - RocksFrom));
-                rocks = RiverFeatures.Rivers.RapidRocks.Place(length, (int)Math.Ceiling(Half), seed, target);
+                var cor = Corridor; double from = RocksFrom;
+                rocks = RiverFeatures.Rivers.RapidRocks.Place(length, (int)Math.Ceiling(Half), seed, target,
+                    cor == null ? null : row => cor.Centre(from + row + 0.5), cor?.Bias ?? 0);
                 return rocks;
             }
         }

@@ -20,6 +20,10 @@
   gets scattered rocks instead: small cobblestone and gravel bars on the bed and boulders of 1..3 blocks, apart from each
   other, up to the water surface (one block may stick out). A lane at least 5 blocks wide along the middle is always open
   water, and a groove 2 blocks deeper runs along the channel centre.
+- Rapids lean to one bank: on channels wide enough, the open lane and the deeper groove shift toward the left or right
+  bank (chosen per rapid, 25..55% of the half-width), easing in and out at the band's ends with a gentle sway. Their
+  outer edge keeps at least max(3 blocks, 15% of the channel width) from the bank, and more rocks gather on the opposite
+  side. The narrowest channels (half-width under 7) keep a centred lane.
 - `modinfo.json`: game dependency is now `1.22.7` (was `1.22.0`) and the author is `ChichBleD2`.
 
 ### Fixed

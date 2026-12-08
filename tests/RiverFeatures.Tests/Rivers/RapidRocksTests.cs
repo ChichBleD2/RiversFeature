@@ -110,7 +110,7 @@ namespace RiverFeatures.Tests.Rivers
         [Fact]
         public void EmptyOrTinyGrids_AreSafe()
         {
-            Assert.Equal(0, RapidRocks.Place(0, 6, 1, 0.35).Length);
+            Assert.Empty(RapidRocks.Place(0, 6, 1, 0.35));
             var g = RapidRocks.Place(10, 2, 1, 0.35);   // all lane: nothing placed
             foreach (var r in g) Assert.Equal(Rock.None, r);
         }

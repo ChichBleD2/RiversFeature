@@ -35,9 +35,10 @@ namespace RiverFeatures.Rivers
     /// <summary>
     /// One rapid: on node <see cref="Node"/>, along its axis (Rivers-local), the shallow band runs from <see cref="BandFrom"/>
     /// to <see cref="BandTo"/> blocks past the node's Start (downstream end), with ramps of <see cref="RampIn"/> (downstream
-    /// side) and <see cref="RampOut"/> (upstream side) around it.
+    /// side) and <see cref="RampOut"/> (upstream side) around it. <see cref="Corridor"/>: where the main flow runs across it (lateral
+    /// flow, in the rapid's own frame from A).
     /// </summary>
-    public readonly record struct Rapid(int Node, double BandFrom, double BandTo, double RampIn, double RampOut, float Size, P2 A, P2 B, P2 Mid);
+    public readonly record struct Rapid(int Node, double BandFrom, double BandTo, double RampIn, double RampOut, float Size, P2 A, P2 B, P2 Mid, RapidCorridor Corridor = null);
 
     /// <summary>
     /// Rapids (1.1). Rivers keeps every river's water at sea level (its terrain fills carved air below seaLevel only, the top
@@ -89,7 +90,9 @@ namespace RiverFeatures.Rivers
                 double s = slopeOf(i);
                 if (double.IsNaN(s) || s < o.MinSlope || s > o.MaxSlope) continue;
                 var mid = n.Start + dir * (s0 + rin + band * 0.5);
-                result.Add(new Rapid(i, s0 + rin, s0 + rin + band, rin, rout, Math.Min(n.StartSize, n.EndSize), a, b, mid));
+                float size = Math.Min(n.StartSize, n.EndSize);
+                var corridor = RapidCorridor.Make(size, rin, rin + band, o.ThalwegDepth, rnd(i, 6), rnd(i, 7), rnd(i, 8));
+                result.Add(new Rapid(i, s0 + rin, s0 + rin + band, rin, rout, size, a, b, mid, corridor));
                 forbidden.Add(a); forbidden.Add(b); forbidden.Add(mid);
             }
             return result;

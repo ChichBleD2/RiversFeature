@@ -998,13 +998,13 @@ namespace RiverFeatures.Rivers
                         DryChannels.Register(nodes[r.Node], new DryChannels.Info
                         {
                             Band = true, Cap = Rapids.BedCap(HeightBoost(loaded), above, o.BedDepth),
-                            Groove = o.ThalwegDepth > 0, GrooveBank = o.ThalwegDepth > 0 ? o.ThalwegDepth / (double)above : double.NaN,
+                            Corridor = r.Corridor, CorridorFrom = r.BandFrom - r.RampIn, BankPerBlock = 1.0 / above,
                             Start = new Vector2d(n.Start.X, n.Start.Z), End = new Vector2d(n.End.X, n.End.Z),
                             BandFrom = r.BandFrom, BandTo = r.BandTo,
                             RateIn = Rapids.RisePerBlock(r.RampIn, above), RateOut = Rapids.RisePerBlock(r.RampOut, above),
                         });
                     RapidZones.Add(origin.X + r.Mid.X, origin.Z + r.Mid.Z, new RapidZone(origin.X + r.A.X, origin.Z + r.A.Z, origin.X + r.B.X, origin.Z + r.B.Z,
-                        r.RampIn, r.RampIn + (r.BandTo - r.BandFrom), r.Size));
+                        r.RampIn, r.RampIn + (r.BandTo - r.BandFrom), r.Size, r.Corridor));
                     CountOnce(ref statRapids);
                     LogOnce(origin.X + r.Mid.X, origin.Z + r.Mid.Z, "rapids");
                 }

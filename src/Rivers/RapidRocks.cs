@@ -9,7 +9,8 @@ namespace RiverFeatures.Rivers
     /// water) and boulders (1 to <see cref="MaxBoulder"/> columns each, apart from each other) that reach the water surface.
     /// Features cover the target share of the grid (0.25 to 0.45 is sensible), placed in clumps by value noise, never in the
     /// open lane (<see cref="LaneHalf"/> columns each side of the centre), so every cross-section keeps a lane of open water
-    /// at least 2 x LaneHalf + 1 blocks wide. Pure and deterministic.
+    /// at least 2 x LaneHalf + 1 blocks wide. With lateral flow (RapidCorridor) the lane follows the corridor and the rocks
+    /// gather on the side away from it. Pure and deterministic.
     /// </summary>
     public static class RapidRocks
     {
@@ -23,12 +24,20 @@ namespace RiverFeatures.Rivers
         public const double BoulderShare = 0.4;
         /// <summary>At most this share of the columns outside the lane gets a feature (narrow rivers stay passable at the sides too).</summary>
         public const double MaxOffLaneFill = 0.8;
+        /// <summary>Lateral flow: how strongly rocks favour the side away from the corridor (added to the noise across the half-width).</summary>
+        public const double SideWeight = 0.35;
+
+        /// <summary>A column <paramref name="x"/> blocks across (signed) is in the open lane centred on <paramref name="centre"/>: at least 2 x LaneHalf + 1 columns.</summary>
+        public static bool InLane(int x, double centre) => Math.Abs(x - centre) <= LaneHalf + 0.5;
 
         /// <summary>
         /// Rock grid [row along, column across] for a rapid <paramref name="length"/> rows long and 2 x <paramref name="half"/> + 1
         /// columns wide (column <paramref name="half"/> is the centre). <paramref name="target"/>: share of all cells with a feature.
+        /// Lateral flow: <paramref name="laneCentre"/> (row -&gt; signed blocks across, column - half) moves the open lane with the
+        /// corridor (null = centred), and <paramref name="bias"/> (+1 corridor on the positive side, -1 negative, 0 none) packs
+        /// more rocks on the opposite side and fewer on the corridor side.
         /// </summary>
-        public static Rock[,] Place(int length, int half, long seed, double target)
+        public static Rock[,] Place(int length, int half, long seed, double target, Func<int, double> laneCentre = null, int bias = 0)
         {
             length = Math.Max(0, length); half = Math.Max(0, half);
             int width = 2 * half + 1;
@@ -37,12 +46,16 @@ namespace RiverFeatures.Rivers
 
             var cells = new List<(double v, int a, int s)>();
             for (int a = 0; a < length; a++)
+            {
+                double c = laneCentre == null ? 0 : laneCentre(a);
                 for (int s = 0; s < width; s++)
                 {
-                    if (Math.Abs(s - half) <= LaneHalf) continue;
+                    if (InLane(s - half, c)) continue;
                     double v = Noise(seed, a, s, 4.0, 3.0, 11) * 0.8 + RiverNet.Hash01(seed, a, s, 13) * 0.2;
+                    if (bias != 0 && half > 0) v -= SideWeight * Math.Sign(bias) * (s - half) / (double)half;
                     cells.Add((v, a, s));
                 }
+            }
             int k = (int)Math.Round(Math.Clamp(target, 0, 1) * length * width);
             k = Math.Min(k, (int)(cells.Count * MaxOffLaneFill));
             if (k <= 0) return g;

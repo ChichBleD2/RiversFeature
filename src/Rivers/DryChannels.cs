@@ -37,6 +37,11 @@ namespace RiverFeatures.Rivers
             /// rising by RateIn (downstream) / RateOut (upstream) bank-factor units per block outside it (Rapids.BandCap).
             /// </summary>
             public bool Band; public double BandFrom, BandTo, RateIn, RateOut;
+            /// <summary>
+            /// 1.1 rapids, lateral flow: the groove follows this corridor instead of the channel centre. CorridorFrom: where the
+            /// rapid's A lies along Start..End (blocks); BankPerBlock: bank-factor units per block of depth.
+            /// </summary>
+            public RapidCorridor Corridor; public double CorridorFrom, BankPerBlock;
         }
 
         /// <summary>Whether a node already has a depth cap registered (dry, delta, mouth fade, braid, rapid).</summary>
@@ -121,6 +126,17 @@ namespace RiverFeatures.Rivers
             return info.RelaxUpstream ? cap + (1.0 - cap) * s : cap * s;
         }
 
+        /// <summary>Groove of a rapid's corridor at a point (bank-factor units): the point in the rapid's frame (along from A, signed side).</summary>
+        public static double CorridorGroove(Info info, Vector2d p)
+        {
+            var ax = info.End - info.Start;
+            double len = Math.Sqrt(ax.X * ax.X + ax.Y * ax.Y);
+            if (len < 1e-9 || info.Corridor == null) return 0;
+            double ux = ax.X / len, uz = ax.Y / len, px = p.X - info.Start.X, pz = p.Y - info.Start.Y;
+            double along = px * ux + pz * uz - info.CorridorFrom, side = ux * pz - uz * px;
+            return info.Corridor.GrooveAt(along, side) * info.BankPerBlock;
+        }
+
         static void Apply<T>(object generator, object segment, object incoming, object point, object size, ref T result)
         {
             if (count == 0 || segNode == null || segment == null) return;
@@ -131,6 +147,8 @@ namespace RiverFeatures.Rivers
             if (after <= before) return;
             double cap = point is Vector2d v ? CapAt(info, v) : info.Band ? double.NaN : (double.IsNaN(info.Cap) ? Cap : info.Cap);
             if (double.IsNaN(cap)) return;
+            if (info.Corridor != null && point is Vector2d pc)
+                cap += CorridorGroove(info, pc);
             double gb = double.IsNaN(info.GrooveBank) ? 0 : info.GrooveBank;
             if (info.Groove && gb > 0 && size is float sz)
             {
