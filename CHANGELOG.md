@@ -2,6 +2,9 @@
 
 ## 1.1.0 (unreleased)
 
+Version 1.1.0-dev.10 is a test build that combines the delta arms rework and the sandy and rocky river character (both
+first built as 1.1.0-dev.9 on separate branches). No other changes; the file format version stays 12.
+
 ### Added
 - Sandy and rocky river character (off by default: `RiverCharacterEnabled`). Experimental: each river reach is
   sandy, rocky or mixed, from its bank slope, valley relief, width and distance from the sources, leaned by the local
