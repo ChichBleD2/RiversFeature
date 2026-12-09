@@ -50,6 +50,10 @@ namespace RiverFeatures.Rivers
     /// <summary>Delta shapes. Braided (1.1.0-dev.16): wide, shallow channels split into braids with bars, its apex further upstream; Carving: deep incised arms.</summary>
     public enum DeltaKind { Small, Carving, Shallow, Braided }
 
+    /// <summary>1.1.0-dev.16 diagnostics: what became of a river mouth in CoastDelta (per mouth: one of TooNarrow, Chance, NoCoast,
+    /// StemTooShort, NoArmFits, Planned; per arm tried: ArmNoSea, ArmCrowded, ArmTooHigh). The caller adds Outside and Kept.</summary>
+    public enum DeltaOutcome { TooNarrow, Chance, NoCoast, StemTooShort, ArmNoSea, ArmCrowded, ArmTooHigh, NoArmFits, BraidedRetry, Planned, Outside, Kept }
+
     /// <summary>A delta distributary to add, fork to sea: Start = downstream (seaward) end, End = the fork.</summary>
     public readonly record struct Channel(P2 Start, P2 End, float Size, DeltaKind Kind = DeltaKind.Carving, float Speed = 1f);
 
@@ -276,7 +280,22 @@ namespace RiverFeatures.Rivers
         /// </summary>
         public static List<Channel> CoastDelta(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth, float riversMaxSize, DeltaOptions o,
             Func<P2, double> ocean, double threshold, Func<List<P2>, bool> tooHigh, Func<int, double> rnd, out P2 apexOut, out int rolled,
-            out float stemSize, double overshoot = 24, double scale = 1.0, double branching = 0.5)
+            out float stemSize, double overshoot = 24, double scale = 1.0, double branching = 0.5, Action<DeltaOutcome> why = null)
+        {
+            // 1.1.0-dev.16: a Braided delta's apex sits BraidedApexFactor further up, where the ground is often higher; when
+            // no arm fits there it is tried again at the usual apex distance (its braided stretch still runs on up the stem).
+            var list = CoastDeltaAt(nodes, h, mouth, riversMaxSize, o, ocean, threshold, tooHigh, rnd, out apexOut, out rolled, out stemSize, overshoot, scale, branching, why, BraidedApexFactor);
+            if (list.Count == 0 && rolled > 0 && RollKind(o, rnd(4)) == DeltaKind.Braided)
+            {
+                why?.Invoke(DeltaOutcome.BraidedRetry);
+                list = CoastDeltaAt(nodes, h, mouth, riversMaxSize, o, ocean, threshold, tooHigh, rnd, out apexOut, out rolled, out stemSize, overshoot, scale, branching, why, 1.0);
+            }
+            return list;
+        }
+
+        static List<Channel> CoastDeltaAt(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth, float riversMaxSize, DeltaOptions o,
+            Func<P2, double> ocean, double threshold, Func<List<P2>, bool> tooHigh, Func<int, double> rnd, out P2 apexOut, out int rolled,
+            out float stemSize, double overshoot, double scale, double branching, Action<DeltaOutcome> why, double braidedApex)
         {
             apexOut = default; rolled = 0;
             stemSize = mouth >= 0 && mouth < nodes.Count ? nodes[mouth].StartSize : 0;
@@ -287,16 +306,17 @@ namespace RiverFeatures.Rivers
             var list = new List<Channel>();
             if (mouth < 0 || mouth >= nodes.Count || ocean == null) return list;
             var m = nodes[mouth];
-            if (m.IsLake || m.StartSize < o.MinRiverSize || o.Chance <= 0) return list;
+            if (m.IsLake) return list;
+            if (m.StartSize < o.MinRiverSize || o.Chance <= 0) { why?.Invoke(DeltaOutcome.TooNarrow); return list; }
             double p = Math.Clamp(o.Chance * (0.5 + m.StartSize / Math.Max(1f, riversMaxSize)), 0, 1);
-            if (rnd(1) >= p) return list;
+            if (rnd(1) >= p) { why?.Invoke(DeltaOutcome.Chance); return list; }
 
             // The main stem as a polyline from the mouth upstream.
             var path = new List<P2> { m.Start };
             for (int i = mouth, k = 0; i >= 0 && k < 12; i = h.MainChild[i], k++) path.Add(nodes[i].End);
             // Delta type: small (short channels from an apex just inland), carving (the full delta) or shallow (long, wide, slow).
             var kind = RollKind(o, rnd(4));
-            double lenMul = kind == DeltaKind.Small ? 0.4 : kind == DeltaKind.Shallow ? 1.3 : kind == DeltaKind.Braided ? BraidedApexFactor : 1.0;
+            double lenMul = kind == DeltaKind.Small ? 0.4 : kind == DeltaKind.Shallow ? 1.3 : kind == DeltaKind.Braided ? braidedApex : 1.0;
             double apexDist = (o.MinLength + rnd(3) * (o.MaxLength - o.MinLength)) * lenMul * scale;
             P2? coast = null, apex = null;
             double walked = 0, sinceCoast = 0;
@@ -312,14 +332,15 @@ namespace RiverFeatures.Rivers
                     if (coast == null)
                     {
                         if (ocean(q) < threshold) { coast = q; stem.Add(q); }
-                        else if ((walked += Step) > 2000) return list; // no coast near the mouth
+                        else if ((walked += Step) > 2000) { why?.Invoke(DeltaOutcome.NoCoast); return list; } // no coast near the mouth
                     }
                     else { stem.Add(q); if ((sinceCoast += Step) >= apexDist) { apex = q; break; } }
                 }
             }
-            if (coast == null || apex == null) return list;
+            if (coast == null) { why?.Invoke(DeltaOutcome.NoCoast); return list; }
+            if (apex == null) { why?.Invoke(DeltaOutcome.StemTooShort); return list; }
             var seaDir = (coast.Value - apex.Value).Normalized();
-            if (seaDir.Length < 0.5) return list;
+            if (seaDir.Length < 0.5) { why?.Invoke(DeltaOutcome.StemTooShort); return list; }
             apexOut = apex.Value;
 
             int extra = (int)Math.Round((branching - 0.5) * 2, MidpointRounding.AwayFromZero) + (scale >= 1.6 ? 1 : 0);
@@ -388,14 +409,15 @@ namespace RiverFeatures.Rivers
                             pts.Add(end);
                             if (ocean(end) >= threshold) { reached = true; end = apex.Value + dir * (t + overshoot); pts.Add(end); break; }
                         }
-                        if (!reached) continue;
-                        if (!PathClear(pts, armSize, stemLine, stemSize, apex.Value, armGap, Math.Sin(ang * Math.PI / 180))) continue;
-                        if (tooHigh != null && tooHigh(pts)) continue;
+                        if (!reached) { why?.Invoke(DeltaOutcome.ArmNoSea); continue; }
+                        if (!PathClear(pts, armSize, stemLine, stemSize, apex.Value, armGap, Math.Sin(ang * Math.PI / 180))) { why?.Invoke(DeltaOutcome.ArmCrowded); continue; }
+                        if (tooHigh != null && tooHigh(pts)) { why?.Invoke(DeltaOutcome.ArmTooHigh); continue; }
                         list.Add(new Channel(end, apex.Value, armSize, kind, speed));
                     }
                 }
                 if (list.Count > 0) { if (armMul < 1) System.Threading.Interlocked.Increment(ref NarrowArmDeltas); break; }
             }
+            why?.Invoke(list.Count == 0 ? DeltaOutcome.NoArmFits : DeltaOutcome.Planned);
             if (list.Count == 0) stemSize = m.StartSize;
             return list;
         }

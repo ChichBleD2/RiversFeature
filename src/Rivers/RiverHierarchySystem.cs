@@ -91,7 +91,7 @@ namespace RiverFeatures.Rivers
             statBraids = statBraidChannels = statBraidNoTerrain = statBraidOutside = 0; braidsOff = false;
             statDeltaBraids = statDeltaBraidChannels = 0; deltaBraidStats.Clear(); braidStats.Clear();
             statRegions = statEmptyRegions = statRegionErrors = statRextSkipped = 0; zonesErrorLogged = 0;
-            Array.Clear(statDeltaLooks, 0, statDeltaLooks.Length);
+            Array.Clear(statDeltaLooks, 0, statDeltaLooks.Length); Array.Clear(statDeltaOutcome, 0, statDeltaOutcome.Length);
             errorLogged = 0; lakeShapesOff = false;
             regionsBuilt.Clear();
         }
@@ -210,6 +210,11 @@ namespace RiverFeatures.Rivers
                 : "1.1 braided channels (experimental) this session: on rivers " + statBraids + " braids (" + statBraidChannels + " side channels), in deltas " + statDeltaBraids + " braids ("
                     + statDeltaBraidChannels + " side channels)" + (braidsOff ? "; switched off after an error (see above)" : "")
                     + "; rivers without a terrain estimate " + statBraidNoTerrain + "; river slots by outcome: " + braidStats + "; delta slots by outcome: " + deltaBraidStats + "."));
+            // 1.1.0-dev.16: why river mouths got no delta, so a low delta count can be traced to one check.
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.17 river mouths by delta outcome: "
+                + string.Join(", ", Enum.GetValues(typeof(DeltaOutcome)).Cast<DeltaOutcome>().Select(o => o + " " + Interlocked.Read(ref statDeltaOutcome[(int)o])))
+                + "; mouths without an ocean map " + statDeltaNoOcean + " (no terrain/ocean map bound: no deltas at all)"
+                + ". Per mouth: TooNarrow (below DeltaMinRiverSize), Chance (DeltaChance x (0.5 + width share) missed), NoCoast (no shoreline within 2000 blocks of the mouth), StemTooShort (the stem ends before the apex distance), NoArmFits (every arm failed: ArmNoSea = did not reach water within its run, ArmCrowded = too close to the stem or another arm, ArmTooHigh = above DeltaMaxRise; counted per arm tried), Outside (too close to the Rivers region edge), Kept."));
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.16 deltas by type rolled -> kept small "
                 + statDeltaRolledSmall + " -> " + statDeltaSmall + ", carving " + statDeltaRolledCarving + " -> " + statDeltaCarving + ", shallow " + statDeltaRolledShallow + " -> " + statDeltaShallow
                 + ", braided " + statDeltaRolledBraided + " -> " + statDeltaBraided
@@ -708,7 +713,8 @@ namespace RiverFeatures.Rivers
                     var channels = RiverNet.CoastDelta(net, h, i, riversMax, cfg.Delta(),
                         shore, cfg.DeltaShoreDepth,
                         pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise),
-                        salt => RiverNet.Hash01(seed, mx, mz, 100 + salt), out P2 deltaApex, out int rolledCh, out float stemSize, RiverNet.ArmOvershoot(cfg.DeltaMaxSeaReach), traits.Scale, traits.Branching);
+                        salt => RiverNet.Hash01(seed, mx, mz, 100 + salt), out P2 deltaApex, out int rolledCh, out float stemSize, RiverNet.ArmOvershoot(cfg.DeltaMaxSeaReach), traits.Scale, traits.Branching,
+                        why => CountOnce(ref statDeltaOutcome[(int)why]));
                     if (rolledCh > 0)
                     {
                         var rk = RiverNet.RollKind(cfg.Delta(), RiverNet.Hash01(seed, mx, mz, 100 + 4));   // the same roll CoastDelta made
@@ -716,7 +722,9 @@ namespace RiverFeatures.Rivers
                     }
                     // A big delta reaches further: keep its bank character inside the region (margin 64 + bank reach + width).
                     double margin = DeltaTraitRules.BankReach(traits) + m.StartSize;
-                    if (channels.Count == 0 || !channels.All(c => Inside(c.Start) && InsideBy(c.Start, regionSize, 64 + margin) && InsideBy(c.End, regionSize, 64 + margin))) continue;
+                    if (channels.Count == 0) continue;
+                    if (!channels.All(c => Inside(c.Start) && InsideBy(c.Start, regionSize, 64 + margin) && InsideBy(c.End, regionSize, 64 + margin))) { CountOnce(ref statDeltaOutcome[(int)DeltaOutcome.Outside]); continue; }
+                    CountOnce(ref statDeltaOutcome[(int)DeltaOutcome.Kept]);
                     CountOnce(ref statDeltaRolled, rolledCh); CountOnce(ref statDeltaPlaced, channels.Count);   // kept deltas only
                     int bIdx = 0;
                     // Flight test 16: shallow channels 1..5 blocks deeper, per delta, each channel +-1 around it. Flight test 16b: in
@@ -1263,6 +1271,8 @@ namespace RiverFeatures.Rivers
         static long statDeltaRolledSmall, statDeltaRolledCarving, statDeltaRolledShallow, statDeltaRolledBraided, statDeltaBraided, statDeltaNarrowArms, statDeltaClamped, statDeltaSeaCapped, statCoastShiftSum, statCoastShiftN;
         static long statDeltaRolled, statDeltaPlaced, statBranchTrimmed, statOxbowsMoved, statOxbowsNoSpot, statDeltaDryChannels, statDeltaStemNarrowed, statTraceChannel, statTraceBackwater, statTracePocket;
         static readonly long[] statDeltaLooks = new long[6];
+        /// <summary>1.1.0-dev.16: river mouths by delta outcome (RiverNet.DeltaOutcome; arm outcomes count every arm tried).</summary>
+        static readonly long[] statDeltaOutcome = new long[Enum.GetValues(typeof(DeltaOutcome)).Length];
 
         /// <summary>Whether the chunk pass gives delta banks their character (DeltaSurface).</summary>
         public static bool DeltaSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.DeltaSurface && rv != null;

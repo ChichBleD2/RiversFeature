@@ -2,6 +2,19 @@
 
 ## 1.1.0 (unreleased)
 
+Version 1.1.0-dev.17 is a diagnostic build for the delta count. The file format version stays 14. See
+`docs/DELTA_AUDIT.md`.
+
+### Added
+- A shutdown log line, "river mouths by delta outcome", says what became of every river mouth: TooNarrow, Chance,
+  NoCoast, StemTooShort, NoArmFits (with ArmNoSea, ArmCrowded and ArmTooHigh per arm tried), BraidedRetry, Planned,
+  Outside or Kept. It also counts mouths without an ocean map.
+
+### Fixed
+- Braided deltas were often lost. Their apex sits 1.6 x further inland, where the ground is usually above
+  `DeltaMaxRise`, so every arm failed. A Braided delta whose arms all fail is now tried again at the usual apex
+  distance. Its braided stretch still runs on up the stem.
+
 Version 1.1.0-dev.16 replaces braided channels with a new, dedicated planner and adds the Braided delta type. The file
 format version is now 14.
 
