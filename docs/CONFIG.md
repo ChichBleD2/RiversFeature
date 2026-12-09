@@ -60,6 +60,8 @@ river network part off. World-creation settings (`rh*` in worldconfig) override 
 | `FanChance` / `FanMinUpSlope` / `FanMaxDownSlope` / `FanKeepClear` / `FanMaxStreamSize` | 0.5 / 0.06 / 0.025 / 150 / 14 | 0..1 / 0..2 / 0..1 / 0..2000 / 1..50 | **Experimental (1.1), for testing fans.** Chance per candidate with a slope break, least ground slope 80 blocks upstream of the apex and steepest 80 blocks downstream (blocks per block), how far the apex keeps from mouths, confluences, lakes and features already placed (blocks), and the widest stream that gets a fan. The shutdown log's `alluvial fans` line counts every reason a node did not get one. |
 | `FanFromDryRivers` | false | true/false | **Paused, experimental (1.1).** Whether dry rivers can be fan apex sources; off = only small tributary tips that carry water. |
 | `LagoonsEnabled` | false | true/false | Coastal lagoons. **Planned for 1.1, no effect yet.** |
+| `RiverCharacterEnabled` | false | true/false | **Experimental (1.1).** Sandy and rocky river character: every wet river node gets a rockiness from its bank slope and valley relief (terrain estimate along the channel Rivers actually carves), its width (small streams stonier), its distance from the sources and a per-node roll; it is averaged with the neighbouring nodes so it never jumps at a node join. Per column it is leaned by the local rock (sandstone, claystone, shale, chalk, limestone, conglomerate sandier; granite, basalt, andesite, peridotite, kimberlite, slate, phyllite stonier) and broad noise, so the sandy/stony border wanders. Sandy reaches get a sand bed and sand banks, rocky ones a gravel bed with cobblestone patches and gravel banks with patches of bare rock and sparse loose stones and boulders, mixed ones both. The material replaces the ground's top block (two deep over soil, plants cleared), so it shows on the surface instead of soil or grass; heights never change. Bank columns rise at most 2 (sandy) or 3 (rocky) blocks above the water. Columns already given a look by lakes, deltas, braids, rapids or fans, and columns near structures, are left alone. Logged as `river-sandy`, `river-mixed` and `river-rocky` for `/rffind` (once per 512 blocks). New chunks only. |
+| `RiverCharacterBankWidth` / `RiverCharacterRockyBias` | 3 / 0 | 0..6 / -1..1 | **Experimental (1.1).** Bank strip width in blocks from the water (varies 0.6..1.4 x along the river and is wider on sandy reaches, with a ragged outer block; 0 = bed only), and a bias added to every reach's rockiness (positive = stonier, negative = sandier). |
 ## `riverfeatures-lakes.json` (terrain pass)
 
 `ModConfig/riverfeatures-lakes.json`. Values outside their range are clamped (or replaced by the default if not a number) with a log line.
@@ -114,7 +116,7 @@ described above.
 - **Where it works:** in single player, and for the host of a game opened to LAN, where the server runs inside the
   game. On a client of a dedicated server the page only shows a note: change the settings on the server, with
   `/riverfeatures` or the files.
-- Experimental and paused toggles (`BraidsEnabled`, `RapidsEnabled`, `FansEnabled`) stay off unless you turn them on.
+- Experimental and paused toggles (`BraidsEnabled`, `RapidsEnabled`, `FansEnabled`, `RiverCharacterEnabled`) stay off unless you turn them on.
 
 ## Commands
 

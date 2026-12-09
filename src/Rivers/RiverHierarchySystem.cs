@@ -66,6 +66,7 @@ namespace RiverFeatures.Rivers
             statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
             statRapids = 0; rapidsOff = false;
+            statCharSandy = statCharMixed = statCharRocky = statCharNoTerrain = 0; characterOff = false;
             statFans = statFanChannels = statFanOutside = statFanNoTerrain = 0; fansOff = false; fanStats.Reset();
             statBraids = statBraidChannels = statBraidNoTerrain = statBraidOutside = 0; braidsOff = false;
             lock (braidStatsLock) braidStats = new BraidStats();
@@ -160,7 +161,7 @@ namespace RiverFeatures.Rivers
                 foreach (var line in cfg.ApplyWorldSettings(k => api.World.Config?.GetString(k, null)))
                     api.Logger.Notification("[RiverFeatures] {0}", "world setting " + line + " (overrides the mod config for this world).");
                 // GenMaps, landforms and Rivers' valley noise are set up in InitWorldGen; bind on first use (BindTerrain).
-                terrain = null; terrainLogged = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RapidZones.Clear(); FanZones.Clear(); RiverIndex.Clear(); ResetWorld();
+                terrain = null; terrainLogged = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RapidZones.Clear(); FanZones.Clear(); CharacterZones.Clear(); RiverIndex.Clear(); ResetWorld();
                 // Rivers' oceanThreshold is in BLOCKS of submerged land (RiverConfig.cs comment), compared in SetZoneOceanicity
                 // against oceanMapValue x (MapSizeY / 256, integer division) x 0.33333 (read from IL). Convert it to ocean-map units
                 // (0..255), which OceanAt returns: 30 blocks = map value 90 on a 256- or 320-high world.
@@ -195,6 +196,10 @@ namespace RiverFeatures.Rivers
             if (cfg.RapidsEnabled)
                 api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 rapids (experimental) this session: "
                     + statRapids + " rapids" + (!dryOn ? " (look only: Rivers' sampling hook unavailable, beds not raised)" : "") + (rapidsOff ? "; switched off after an error (see above)" : "") + "."));
+            if (cfg.RiverCharacterEnabled)
+                api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 river character (experimental) this session: river nodes sandy/mixed/rocky "
+                    + statCharSandy + "/" + statCharMixed + "/" + statCharRocky + ", rivers without a terrain estimate " + statCharNoTerrain
+                    + (characterOff ? "; switched off after an error (see above)" : "") + "."));
             api.Logger.Notification("[RiverFeatures] active: max river length {0} blocks, tributary length share {1}, width share {2} (cap {3}), delta chance {4}, oxbow chance {5}, source lake chance {6}.",
                 cfg.MaxRiverLengthBlocks, cfg.TributaryLengthShare, cfg.TributaryWidthShare, cfg.TributaryMaxSize, cfg.DeltaChance, cfg.OxbowChance,
                 cfg.SourceLakeChance < 0 ? "Rivers' own (lakeChance in rivers.json)" : cfg.SourceLakeChance.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -885,6 +890,12 @@ namespace RiverFeatures.Rivers
                 if (cfg.RapidsEnabled && !rapidsOff && model != null && !double.IsNaN(origin.X))
                     AddRapids(nodes, net, h, dry, firstAdded, model, origin, loaded);
 
+                // 1.1: sandy and rocky river character (RiverCharacterEnabled, off by default): no nodes are added and nothing
+                // is carved; every wet node of the river tree gets a rockiness for the chunk pass (CharacterZones).
+                if (cfg.RiverCharacterEnabled && !characterOff && (model == null || double.IsNaN(origin.X))) CountOnce(ref statCharNoTerrain);
+                if (cfg.RiverCharacterEnabled && !characterOff && model != null && !double.IsNaN(origin.X))
+                    AddCharacter(nodes, net, h, dry, model, origin, riversMax);
+
                 // Every node this postfix added (delta channels, oxbows, traces) is marked as River Features' own, so Rivers
                 // Extended's estuary extension does not take these unparented chains for river mouths (RextMouthPrefix).
                 for (int k = firstAdded; k < nodes.Count; k++) MarkOwn(nodes[k]);
@@ -1113,6 +1124,80 @@ namespace RiverFeatures.Rivers
                 sapi?.Logger.Warning("[RiverFeatures] {0}", "rapids failed and are off for the rest of the session (everything else keeps working): " + e);
             }
         }
+
+        static long statCharSandy, statCharMixed, statCharRocky, statCharNoTerrain;
+        static volatile bool characterOff;
+
+        /// <summary>
+        /// 1.1: river character of this river's nodes (RiverCharacter, Layer A). For every node of the river tree (not lakes,
+        /// not River Features' own channels; dry nodes take part in the smoothing but get no zone): the mean ground slope
+        /// along both banks and the ground height above the sea beside the valley, both on the terrain estimate along the
+        /// node's carved centre line (RiversAdapter.Polyline), with its size, its distance from the sources and a per-node
+        /// hash, give a rockiness 0..1; the ends are averaged with the neighbouring nodes (RiverCharacter.Joints). The chunk
+        /// pass lays the surface (CharacterZones / RiverCharacterSurface). Registered on every build of the region (a rebuilt
+        /// region replaces its zones), as rapids are. Isolated: a failure switches only river character off for the session.
+        /// </summary>
+        static void AddCharacter(IList nodes, List<NetNode> net, Hierarchy h, bool[] dry, TerrainModel model, P2 origin, float riversMax)
+        {
+            try
+            {
+                int n = Math.Min(net.Count, nodes.Count);
+                var value = new double[net.Count];
+                var lines = new List<P2>[net.Count];
+                for (int i = 0; i < net.Count; i++)
+                {
+                    value[i] = double.NaN;
+                    if (i >= n || net[i].IsLake) continue;
+                    var nd = net[i];
+                    var line = rv.Polyline(nodes[i]);
+                    lines[i] = line;
+                    double half = Math.Max(nd.StartSize, nd.EndSize);
+                    double off = half + 8, slope = double.NaN;
+                    // Mean ground slope along both banks (the steeper side counts).
+                    foreach (int side in new[] { 1, -1 })
+                        if (TerrainRules.SlopeAlong(Braids.Offset(line, side * off), model, origin, 8, out _, out double mean, 16))
+                            slope = double.IsNaN(slope) ? mean : Math.Max(slope, mean);
+                    // Valley relief: ground above the sea 32 blocks out from the channel edge, at a few points along the node.
+                    double rel = 0; int cnt = 0;
+                    for (int k = 0; k < line.Count; k++)
+                    {
+                        if (!model.At(origin.X + line[k].X, origin.Z + line[k].Z, 32, out _, out double hi)) continue;
+                        rel += hi - model.SeaLevel; cnt++;
+                    }
+                    double relief = cnt > 0 ? rel / cnt : double.NaN;
+                    double hash = RiverNet.Hash01(seed, (long)nd.Start.X, (long)nd.Start.Z, 1700);
+                    value[i] = RiverCharacter.Rockiness(slope, relief, half / Math.Max(1f, riversMax), RiverCharacter.Headwater(h, i), hash, cfg.RiverCharacterRockyBias);
+                }
+                var ends = RiverCharacter.Joints(net, h, value);
+                for (int i = 0; i < n; i++)
+                {
+                    if (double.IsNaN(value[i]) || lines[i] == null || (i < dry.Length && dry[i])) continue;
+                    var nd = net[i];
+                    var world = new List<P2>(lines[i].Count);
+                    foreach (var p in lines[i]) world.Add(p + origin);
+                    CharacterZones.Add(new CharacterZone(world, nd.StartSize, nd.EndSize, ends[i].start, ends[i].end,
+                        RiverCharacter.BankWidth(cfg.RiverCharacterBankWidth, 1, 0) + RiverCharacterSurface.ZoneSlack));
+                    var kind = RiverCharacter.Classify(value[i]);
+                    CountOnce(ref kind == RiverCharacterKind.Sandy ? ref statCharSandy : ref kind == RiverCharacterKind.Rocky ? ref statCharRocky : ref statCharMixed);
+                    if (!repeatBuild)
+                    {
+                        var mid = world[world.Count / 2];
+                        FeatureLog.AddOncePerCell(mid.X, mid.Z, "river-" + kind.ToString().ToLowerInvariant(), 512);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                characterOff = true;
+                sapi?.Logger.Warning("[RiverFeatures] {0}", "river character failed and is off for the rest of the session (everything else keeps working): " + e);
+            }
+        }
+
+        /// <summary>Whether the chunk pass lays sandy and rocky river beds and banks (RiverCharacterSurface; 1.1, RiverCharacterEnabled).</summary>
+        public static bool CharacterSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.RiverCharacterEnabled && rv != null;
+
+        /// <summary>RiverCharacterBankWidth of the loaded config (3 when none).</summary>
+        public static double CharacterBankWidth => cfg?.RiverCharacterBankWidth ?? 3;
 
         /// <summary>Rivers' heightBoost (8 when it cannot be read).</summary>
         static int HeightBoost(object riversConfig)
