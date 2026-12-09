@@ -84,7 +84,7 @@ namespace RiverFeatures.Rivers
                 && !(model != null && maxRise > 0 && TooHigh(pts, model, origin, maxRise));
 
         static Func<IReadOnlyList<P2>, double, double> BraidSlope(TerrainModel model, P2 origin)
-            => (pts, edge) => TerrainRules.SlopeAlong(pts, model, origin, edge, out double max, out _) ? max : double.NaN;
+            => (pts, edge) => TerrainRules.SlopeAlong(pts, model, origin, edge, out _, out double mean) ? mean : double.NaN;   // 1.1.0-dev.18: mean, not the single steepest step (in dev.17 every slot failed Slope or Room)
 
         /// <summary>
         /// Adds planned braids to the river: each side channel one linked chain (downstream end first, as Rivers' nodes), every
@@ -170,7 +170,7 @@ namespace RiverFeatures.Rivers
                 var o = cfg.BraidNet(braided ? 1.0 : cfg.BraidDeltaChance, delta: true);
                 var o0 = origin;
                 var ground = BraidGround(ShoreDepth(gt, model, o0), model, o0, cfg.DeltaMaxRise);
-                var slope = BraidSlope(model, o0);
+                var slope = braided ? null : BraidSlope(model, o0);   // 1.1.0-dev.18: a Braided delta is flat by design (DeltaMaxRise checks its ground)
                 Func<List<P2>, float, double> clear = (pts, s) => BraidClearance(river, pts, s, riversMax);
 
                 // The stem (mouth upward, as carved).

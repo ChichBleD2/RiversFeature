@@ -19,9 +19,9 @@ namespace RiverFeatures.Rivers
         /// <summary>Narrowest side channel (half-width); a split that would make one narrower drops a channel.</summary>
         public float MinSubSize = 2.5f;
         /// <summary>Braid length: max(ReachMin, ReachWidths x the parent width) x 1..1.6.</summary>
-        public double ReachMin = 160, ReachWidths = 24;
+        public double ReachMin = 120, ReachWidths = 16;
         /// <summary>Bar width (land between neighbouring channels) as a share of the parent width (2 x size).</summary>
-        public double LateralMin = 0.5, LateralMax = 1.1;
+        public double LateralMin = 0.35, LateralMax = 0.8;
         /// <summary>Least land between a side channel and its parent or another side channel: its half-width plus this.</summary>
         public double GapMargin = 4;
         /// <summary>Least land (blocks) between a side channel and any other channel (other arms, the tree, other rivers, lakes).</summary>
@@ -40,7 +40,7 @@ namespace RiverFeatures.Rivers
         /// <summary>A side channel eases away from (and back into) its parent over this many parent widths.</summary>
         public double SplitRamp = 1.5;
         /// <summary>Steepest angle (degrees) at which a side channel leaves or rejoins its parent; sets each channel's split ramp from how far out it runs.</summary>
-        public double SplitDegrees = 22;
+        public double SplitDegrees = 30;
         /// <summary>Smoothing between passes: window radius (points), strength (0..1), passes.</summary>
         public int SmoothRadius = 3, SmoothPasses = 3; public double SmoothStrength = 0.8;
         /// <summary>Point spacing (blocks) of a side channel.</summary>

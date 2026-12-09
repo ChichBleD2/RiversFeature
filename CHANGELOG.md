@@ -2,8 +2,30 @@
 
 ## 1.1.0 (unreleased)
 
-Version 1.1.0-dev.17 is a diagnostic build for the delta count. The file format version stays 14. See
+Version 1.1.0-dev.18 reworks the Braided delta geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version stays 14. See
 `docs/DELTA_AUDIT.md`.
+### Changed (1.1.0-dev.18: Braided delta geometry)
+
+- Braided deltas plan 4 to 8 arms instead of 2 to 6, at about half the earlier width, with a 35% wider spread. Each arm
+  gets its own width (0.55 to 1 times the arm size), so flow is uneven across the delta.
+- Braided deltas get cross-links (`DeltaLinks`). These are narrower channels that leave one arm and run diagonally
+  downstream into the neighbouring arm, up to 2 per pair, alternating direction. They are never more than 55 degrees off
+  the sea direction, keep `DeltaArmGap` of land from every other channel and stay under `DeltaMaxRise`. Together they
+  make an anastomosing net with bars between the channels instead of one big island.
+- The stem of a Braided delta is shallow only up to the apex. The shallow stretch past the apex, which was one wide flood
+  in dev.16 and dev.17, is now braided by side channels.
+- Braided deltas always look sandy or rocky. Mud banks become sand and plant density is capped at 0.45, so they no longer
+  read as a reedy marsh.
+- Braid side channels fit on delta arms and on rivers:
+  - Shorter split ramps: `ReachMin` 160 to 120, `ReachWidths` 24 to 16.
+  - Smaller bends: lateral reach 0.35 to 0.8 widths.
+  - `SplitDegrees` 22 to 30.
+  - Delta arms use tighter settings: 35 degrees, 0.6 times the belt, at most 2 side channels, 0.75 times `DeltaArmGap`.
+  - The slope check uses the mean slope along the channel instead of the single steepest step. Braided delta arms skip
+    the slope check, because `DeltaMaxRise` already checks their ground.
+  - In dev.17 no braid was placed at all: every slot failed with Short, Slope or Room.
+- The shutdown log counts cross-links next to the Braided delta count.
+
 
 ### Added
 - A shutdown log line, "river mouths by delta outcome", says what became of every river mouth: TooNarrow, Chance,

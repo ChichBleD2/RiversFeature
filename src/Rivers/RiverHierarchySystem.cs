@@ -82,7 +82,7 @@ namespace RiverFeatures.Rivers
             statTrimmed = statSlowed = statDeltaNoOcean = statMouthColumns = statDryNodes = statDryOxbows = statDeltaSmall = statDeltaShallow = statDeltaCarving = 0;
             statLakeFits = statLakeVaried = statLakeShrunk = statLakePond = statLakeDropped = 0;
             statLakes = statLakeMissed = statLakeShapes0 = statLakeShapes1 = statLakeShapes2 = statLakeShapes3 = statLakeShapes4 = 0;
-            statDeltaRolledSmall = statDeltaRolledCarving = statDeltaRolledShallow = statDeltaRolledBraided = statDeltaBraided = statDeltaNarrowArms = statDeltaClamped = statDeltaSeaCapped = statCoastShiftSum = statCoastShiftN = 0; RiverNet.NarrowArmDeltas = RiverNet.TransverseRejected = 0;
+            statBraidedLinks = statDeltaRolledSmall = statDeltaRolledCarving = statDeltaRolledShallow = statDeltaRolledBraided = statDeltaBraided = statDeltaNarrowArms = statDeltaClamped = statDeltaSeaCapped = statCoastShiftSum = statCoastShiftN = 0; RiverNet.NarrowArmDeltas = RiverNet.TransverseRejected = 0;
             statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = statDeltaStemNarrowed = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
             statRapids = 0; rapidsOff = false;
@@ -211,13 +211,13 @@ namespace RiverFeatures.Rivers
                     + statDeltaBraidChannels + " side channels)" + (braidsOff ? "; switched off after an error (see above)" : "")
                     + "; rivers without a terrain estimate " + statBraidNoTerrain + "; river slots by outcome: " + braidStats + "; delta slots by outcome: " + deltaBraidStats + "."));
             // 1.1.0-dev.16: why river mouths got no delta, so a low delta count can be traced to one check.
-            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.17 river mouths by delta outcome: "
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.18 river mouths by delta outcome: "
                 + string.Join(", ", Enum.GetValues(typeof(DeltaOutcome)).Cast<DeltaOutcome>().Select(o => o + " " + Interlocked.Read(ref statDeltaOutcome[(int)o])))
                 + "; mouths without an ocean map " + statDeltaNoOcean + " (no terrain/ocean map bound: no deltas at all)"
                 + ". Per mouth: TooNarrow (below DeltaMinRiverSize), Chance (DeltaChance x (0.5 + width share) missed), NoCoast (no shoreline within 2000 blocks of the mouth), StemTooShort (the stem ends before the apex distance), NoArmFits (every arm failed: ArmNoSea = did not reach water within its run, ArmCrowded = too close to the stem or another arm, ArmTooHigh = above DeltaMaxRise; counted per arm tried), Outside (too close to the Rivers region edge), Kept."));
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.16 deltas by type rolled -> kept small "
                 + statDeltaRolledSmall + " -> " + statDeltaSmall + ", carving " + statDeltaRolledCarving + " -> " + statDeltaCarving + ", shallow " + statDeltaRolledShallow + " -> " + statDeltaShallow
-                + ", braided " + statDeltaRolledBraided + " -> " + statDeltaBraided
+                + ", braided " + statDeltaRolledBraided + " -> " + statDeltaBraided + " (cross-links " + statBraidedLinks + ")"
                 + "; with narrower arms (before the region check) " + RiverNet.NarrowArmDeltas + "; depth-clamped nodes inside delta footprints " + statDeltaClamped + "; deltas whose stem runs on past the sea reach (" + cfg.DeltaMaxSeaReach + " blocks, capped there) " + statDeltaSeaCapped
                 + "; arm meanders straightened for heading across the delta " + RiverNet.TransverseRejected
                 + "; delta coasts at the shoreline (DeltaShoreDepth " + cfg.DeltaShoreDepth + " blocks of water), on average "
@@ -720,6 +720,8 @@ namespace RiverFeatures.Rivers
                         var rk = RiverNet.RollKind(cfg.Delta(), RiverNet.Hash01(seed, mx, mz, 100 + 4));   // the same roll CoastDelta made
                         CountOnce(ref rk == DeltaKind.Small ? ref statDeltaRolledSmall : ref rk == DeltaKind.Shallow ? ref statDeltaRolledShallow : ref rk == DeltaKind.Braided ? ref statDeltaRolledBraided : ref statDeltaRolledCarving);
                     }
+                    // 1.1.0-dev.18: Braided deltas have sand and gravel bars, not a reedy marsh or overgrown banks (DeltaTraitRules.ForBraided).
+                    if (channels.Count > 0 && channels[0].Kind == DeltaKind.Braided) traits = DeltaTraitRules.ForBraided(traits);
                     // A big delta reaches further: keep its bank character inside the region (margin 64 + bank reach + width).
                     double margin = DeltaTraitRules.BankReach(traits) + m.StartSize;
                     if (channels.Count == 0) continue;
@@ -798,6 +800,25 @@ namespace RiverFeatures.Rivers
                         arms.Add(new DeltaArm(armFirst, nodes.Count, c.Size, spd, chDry, info != null && info.Groove));
                     }
                     var dk = channels[0].Kind;
+                    // 1.1.0-dev.18: a Braided delta's arms are joined by narrower diagonal cross-links (DeltaLinks), so it reads as
+                    // a net of channels with bars between them, not a few arms around one big island. Same shallow bed as its arms.
+                    if (dk == DeltaKind.Braided && !rextActive)
+                    {
+                        var wet = arms.Select(a => !a.Dry).ToList();
+                        var links = DeltaLinks.Plan(armPaths, channels.Select(c => c.Size).ToList(), wet, deltaApex, (m.Start - deltaApex).Normalized(),
+                            Math.Max(8, cfg.DeltaArmGap * 0.75), 2, 2.5f, salt => RiverNet.Hash01(seed, mx, mz, 900 + salt),
+                            pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise));
+                        foreach (var lk in links)
+                        {
+                            if (!lk.Points.All(p => Inside(p) && InsideBy(p, regionSize, 64 + margin))) continue;
+                            int before = nodes.Count;
+                            rv.AddChain(__instance, lk.Points, lk.Size, seed, arms[lk.From].Speed);
+                            var li = dryOn ? new DryChannels.Info { Cap = ShallowBankCap(loaded, deltaPlain) } : null;
+                            if (li != null) for (int k = before; k < nodes.Count; k++) DryChannels.Register(nodes[k], li);
+                            for (int k = 0; k + 1 < lk.Points.Count; k++) pieces.Add((lk.Points[k], lk.Points[k + 1], lk.Size));
+                            CountOnce(ref statBraidedLinks);
+                        }
+                    }
                     if ((dk == DeltaKind.Shallow || dk == DeltaKind.Braided) && dryOn)
                     {
                         // The river's last stretch becomes shallow and slow too, so the whole mouth is a flat delta plain: the
@@ -808,8 +829,9 @@ namespace RiverFeatures.Rivers
                         // gets its own Info along its own direction, offset (T0) by its distance ALONG THE RIVER past the apex.
                         var apex = deltaApex;
                         double rise = 160 + 160 * RiverNet.Hash01(seed, mx, mz, 730);
-                        // 1.1.0-dev.16: a Braided delta stays shallow further up (its braided stretch runs on past the apex), with no groove.
-                        if (dk == DeltaKind.Braided) rise += cfg.BraidedApexReach * (deltaApex - m.Start).Length;
+                        // 1.1.0-dev.18: a Braided delta's stem is shallow (no groove) only up to the apex. 1.1.0-dev.16 kept it shallow on
+
+                        // past the apex, one wide shallow flood; that stretch is now braided by side channels instead (BraidNet).
                         double amp = 0.1 + 0.2 * RiverNet.Hash01(seed, mx, mz, 731), waves = 1 + Math.Floor(RiverNet.Hash01(seed, mx, mz, 732) * 3);
                         double phase = 2 * Math.PI * RiverNet.Hash01(seed, mx, mz, 733);
                         var stem = RiverNet.StemRise(net, h, i, apex, rise);
@@ -1268,7 +1290,7 @@ namespace RiverFeatures.Rivers
 
         static bool InsideBy(P2 p, int regionSize, double margin) => p.X > margin && p.Z > margin && p.X < regionSize - margin && p.Z < regionSize - margin;
 
-        static long statDeltaRolledSmall, statDeltaRolledCarving, statDeltaRolledShallow, statDeltaRolledBraided, statDeltaBraided, statDeltaNarrowArms, statDeltaClamped, statDeltaSeaCapped, statCoastShiftSum, statCoastShiftN;
+        static long statBraidedLinks, statDeltaRolledSmall, statDeltaRolledCarving, statDeltaRolledShallow, statDeltaRolledBraided, statDeltaBraided, statDeltaNarrowArms, statDeltaClamped, statDeltaSeaCapped, statCoastShiftSum, statCoastShiftN;
         static long statDeltaRolled, statDeltaPlaced, statBranchTrimmed, statOxbowsMoved, statOxbowsNoSpot, statDeltaDryChannels, statDeltaStemNarrowed, statTraceChannel, statTraceBackwater, statTracePocket;
         static readonly long[] statDeltaLooks = new long[6];
         /// <summary>1.1.0-dev.16: river mouths by delta outcome (RiverNet.DeltaOutcome; arm outcomes count every arm tried).</summary>

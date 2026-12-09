@@ -388,7 +388,13 @@ namespace RiverFeatures.Rivers
                 SideFlowMin = Math.Max(0.1, BraidSideFlowShare - 0.15), SideFlowMax = Math.Min(0.8, BraidSideFlowShare + 0.15),
                 Sinuosity = BraidSinuosity, BeltRatio = BraidBeltRatio,
             };
-            if (delta) o.Clearance = Math.Max(8, DeltaArmGap);
+            if (delta)
+            {
+                // 1.1.0-dev.18: delta reaches are short and close together: steeper splits, smaller bends, at most 2 side channels.
+                o.Clearance = Math.Max(8, DeltaArmGap * 0.75);
+                o.SplitDegrees = 35; o.BeltRatio = BraidBeltRatio * 0.6; o.MaxChannels = 2;
+                o.ReachMin = 80; o.ReachWidths = 10; o.LateralMin = 0.3; o.LateralMax = 0.6;
+            }
             return o;
         }
 

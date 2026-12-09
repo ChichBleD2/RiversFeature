@@ -21,7 +21,7 @@ namespace RiverFeatures.Tests.Rivers
             Assert.Equal(1.3, o.Sinuosity);
             Assert.Equal(4, o.BeltRatio);
             Assert.Equal(new BraidNetOptions().Clearance, o.Clearance);
-            Assert.Equal(System.Math.Max(8, c.DeltaArmGap), c.BraidNet(1, delta: true).Clearance);
+            Assert.Equal(System.Math.Max(8, c.DeltaArmGap * 0.75), c.BraidNet(1, delta: true).Clearance);
         }
 
         [Fact]
