@@ -90,6 +90,58 @@ namespace RiverFeatures.Rivers
     }
 
     /// <summary>
+    /// Options for delta braids (1.1.0-dev.11, behind HierarchyConfig.BraidsEnabled): side channels on the delta's own reaches,
+    /// its arms and the main stem between the mouth and the apex. Sizes follow Rivers: size = half-width.
+    /// </summary>
+    public sealed class DeltaBraidOptions
+    {
+        /// <summary>Chance per delta reach (each wet arm and the stem below the apex) of trying a braid.</summary>
+        public double Chance = 0.5;
+        /// <summary>Most braids per delta.</summary>
+        public int MaxPerDelta = 2;
+        /// <summary>Total channels of a braid, the arm included.</summary>
+        public int MinCount = 2, MaxCount = 3;
+        /// <summary>Blocks an arm's reach keeps from its sea end (24 blocks past the coast, the fade-out over the last 40); the stem keeps its coast plus its mouth fade instead.</summary>
+        public double SeaKeep = 48;
+        /// <summary>Blocks a reach keeps from the apex, where the arms leave the stem.</summary>
+        public double ApexKeep = 48;
+        /// <summary>Reach length as a share of the usable line (rolled between the two), at least MinReach and 2 x the end zone + 32.</summary>
+        public double ReachMin = 0.45, ReachMax = 0.75;
+        public double MinReach = 64;
+        /// <summary>Bar width (land between neighbouring channels) as a share of the reach's width (2 x size).</summary>
+        public double LateralMin = 0.5, LateralMax = 1.0;
+        /// <summary>Least land between a side channel and its own line or another side channel is the side channel's half-width plus this.</summary>
+        public double GapMargin = 4;
+        /// <summary>Side channels split off and rejoin within this many reach widths of the reach ends.</summary>
+        public double EndZone = 1.5;
+        public double MeanderFrac = 0.03;
+        /// <summary>Least land (blocks) between a side channel and any other channel (other arms, the tree, other rivers, lakes).</summary>
+        public double Clearance = 16;
+        /// <summary>Narrowest side channel (half-width); fewer channels are tried before the reach is given up.</summary>
+        public float MinSubSize = 3;
+    }
+
+    /// <summary>Why delta reaches got no braid (shutdown log). Thread-safe counters.</summary>
+    public sealed class DeltaBraidStats
+    {
+        /// <summary>Ordered: a later reason means the reach got further through the checks.</summary>
+        public enum Reason { Chance, Dry, Short, Narrow, OwnGap, ChannelGap, OtherGap, Ground, Clearance, Outside, Limit, Placed }
+        public static readonly int Count = Enum.GetValues(typeof(Reason)).Length;
+        readonly long[] counts = new long[Count];
+
+        public void Add(Reason r) => System.Threading.Interlocked.Increment(ref counts[(int)r]);
+        public long this[Reason r] => System.Threading.Interlocked.Read(ref counts[(int)r]);
+        public void Clear() { for (int k = 0; k < Count; k++) System.Threading.Interlocked.Exchange(ref counts[k], 0); }
+
+        public override string ToString()
+        {
+            var parts = new List<string>();
+            for (int k = 0; k < Count; k++) { long v = this[(Reason)k]; if (v > 0) parts.Add((Reason)k + " " + v); }
+            return parts.Count == 0 ? "none" : string.Join(", ", parts);
+        }
+    }
+
+    /// <summary>
     /// One planned braid: the stem reach (Rivers-local points, mouth side first) and the extra sub-channels (each starts at the
     /// reach's downstream end and ends at its upstream end, both ON the stem). The stem keeps its width and is one of the
     /// <see cref="Count"/> channels; <see cref="SubSize"/> = stem size / Count x 1.1.
@@ -238,33 +290,10 @@ namespace RiverFeatures.Rivers
             // Sub-channels: alternate sides (first side rolled), stacked outward; each bar o.LateralMin..Max x the stem width.
             float sub = stemSize / count * 1.1f;
             double minGap = MinGap(sub, o);
-            double len = s1 - s0, ramp = Math.Max(1, o.EndZone * 2 * stemSize);
+            double ramp = Math.Max(1, o.EndZone * 2 * stemSize);
             int firstSide = rnd(5) < 0.5 ? 1 : -1;
-            var outer = new Dictionary<int, double> { [1] = stemSize, [-1] = stemSize };   // outer edge offset per side
-            var channels = new List<List<P2>>();
-            for (int j = 0; j < count - 1; j++)
-            {
-                int side = j % 2 == 0 ? firstSide : -firstSide;
-                double bar = (o.LateralMin + (o.LateralMax - o.LateralMin) * rnd(20 + j)) * 2 * stemSize;
-                bar = Math.Max(bar, minGap + 1);
-                double centre = outer[side] + bar + sub;
-                outer[side] = centre + sub;
-                var wobble = RiverNet.Meander(new P2(0, 0), new P2(len, 0), salt => rnd(40 + 10 * j + salt), o.MeanderFrac);
-                var ch = new List<P2>();
-                int steps = Math.Max(2, (int)Math.Ceiling(len / 24));
-                for (int q = 0; q <= steps; q++)
-                {
-                    double t = q / (double)steps, a = len * t;
-                    var (p, dir) = AtDir(pts, arc, s0 + a);
-                    var normal = new P2(-dir.Z, dir.X);
-                    double fromEnd = Math.Min(a, len - a);
-                    double u = Math.Clamp(fromEnd / ramp, 0, 1), taper = u * u * (3 - 2 * u);
-                    double off = q == 0 || q == steps ? 0 : side * centre * taper + WobbleAt(wobble, a);
-                    ch.Add(p + normal * off);
-                }
-                ch[0] = reach[0]; ch[^1] = reach[^1];   // exactly on the stem at both ends
-                channels.Add(ch);
-            }
+            var channels = SubChannels(pts, arc, s0, s1, count, stemSize, sub, minGap, o.LateralMin, o.LateralMax, ramp, o.MeanderFrac,
+                j => j % 2 == 0 ? firstSide : -firstSide, rnd);
 
             // Self-crossing guard: land between every sub-channel and the stem (whole stem: the river continues past the
             // reach), every other sub-channel, and the rest of the tree.
@@ -295,6 +324,154 @@ namespace RiverFeatures.Rivers
         }
 
         static void Furthest(ref BraidStats.Stage best, BraidStats.Stage s) { if (s > best) best = s; }
+
+        /// <summary>
+        /// The side channels of one braid along the polyline <paramref name="pts"/> (arc lengths <paramref name="arc"/>) from
+        /// s0 to s1: channel j lies on side <paramref name="sideOf"/>(j) (+1 left of travel, -1 right), stacked outward from
+        /// the stem's edge with a bar of latMin..latMax x the stem width (at least minGap + 1) before it, eased in and out over
+        /// <paramref name="ramp"/> blocks at both ends and wobbled gently (Meander, maxFrac). Both ends lie exactly on the
+        /// polyline. rnd salts: 20 + j (bar), 40 + 10 j + salt (wobble). Pure.
+        /// </summary>
+        internal static List<List<P2>> SubChannels(List<P2> pts, List<double> arc, double s0, double s1, int count, float stemSize, float sub,
+            double minGap, double latMin, double latMax, double ramp, double meanderFrac, Func<int, int> sideOf, Func<int, double> rnd)
+        {
+            double len = s1 - s0;
+            var a0 = At(pts, arc, s0); var a1 = At(pts, arc, s1);
+            var outer = new Dictionary<int, double> { [1] = stemSize, [-1] = stemSize };   // outer edge offset per side
+            var channels = new List<List<P2>>();
+            for (int j = 0; j < count - 1; j++)
+            {
+                int side = sideOf(j) >= 0 ? 1 : -1;
+                double bar = (latMin + (latMax - latMin) * rnd(20 + j)) * 2 * stemSize;
+                bar = Math.Max(bar, minGap + 1);
+                double centre = outer[side] + bar + sub;
+                outer[side] = centre + sub;
+                int jj = j;
+                var wobble = RiverNet.Meander(new P2(0, 0), new P2(len, 0), salt => rnd(40 + 10 * jj + salt), meanderFrac);
+                var ch = new List<P2>();
+                int steps = Math.Max(2, (int)Math.Ceiling(len / 24));
+                for (int q = 0; q <= steps; q++)
+                {
+                    double t = q / (double)steps, a = len * t;
+                    var (p, dir) = AtDir(pts, arc, s0 + a);
+                    var normal = new P2(-dir.Z, dir.X);
+                    double fromEnd = Math.Min(a, len - a);
+                    double u = Math.Clamp(fromEnd / ramp, 0, 1), taper = u * u * (3 - 2 * u);
+                    double off = q == 0 || q == steps ? 0 : side * centre * taper + WobbleAt(wobble, a);
+                    ch.Add(p + normal * off);
+                }
+                ch[0] = a0; ch[^1] = a1;   // exactly on the stem at both ends
+                channels.Add(ch);
+            }
+            return channels;
+        }
+
+        /// <summary>Arc length at every point of a polyline (0 at the first).</summary>
+        internal static List<double> ArcOf(List<P2> pts)
+        {
+            var arc = new List<double>(pts.Count) { 0 };
+            for (int k = 1; k < pts.Count; k++) arc.Add(arc[^1] + (pts[k] - pts[k - 1]).Length);
+            return arc;
+        }
+
+        /// <summary>
+        /// 1.1.0-dev.11 delta braids: one braid on a delta reach, the carved centre line of a delta arm or of the main stem
+        /// between the mouth and the apex (<paramref name="line"/>, SEA END FIRST, as Rivers' carve reads it:
+        /// RiversAdapter.Polyline), half-width <paramref name="size"/>. The reach keeps <paramref name="seaKeep"/> blocks
+        /// from the sea end (past the coast and the channel's fade-out) and <paramref name="apexKeep"/> from the apex end. The side channels split off and rejoin the line itself; each keeps sub +
+        /// GapMargin of land from its own line and from the other side channels (except where it eases in and out at the
+        /// ends), <see cref="DeltaBraidOptions.Clearance"/> of land from every channel in <paramref name="others"/> (other
+        /// arms, the river tree, side channels placed before) except where it still lies inside its own channel, stays on
+        /// low land (<paramref name="groundOk"/>) and clear of other rivers and lakes (<paramref name="clearance"/>). Layouts
+        /// tried per candidate: alternating sides from a rolled side, from the other side, then all on one side (outer arms
+        /// have room only away from their neighbours). Null when no candidate fits; <paramref name="reason"/> is the furthest
+        /// check reached. rnd salts: 0 chance, 1 reach length, 2 offset, 3 count, 5 first side, 20.. / 40.. SubChannels. Pure.
+        /// </summary>
+        public static BraidReach PlanOnDeltaLine(List<P2> line, float size, double seaKeep, double apexKeep, DeltaBraidOptions o,
+            IReadOnlyList<(P2 a, P2 b, float size)> others, Func<List<P2>, bool> groundOk, Func<List<P2>, float, double> clearance,
+            Func<int, double> rnd, out DeltaBraidStats.Reason reason)
+        {
+            reason = DeltaBraidStats.Reason.Chance;
+            if (line == null || line.Count < 2 || o == null || rnd == null || !(size > 0)) return null;
+            if (rnd(0) >= o.Chance) return null;
+
+            var arc = ArcOf(line);
+            double total = arc[^1];
+            double ramp = Math.Max(1, o.EndZone * 2 * size);
+            double minLen = Math.Max(o.MinReach, 2 * ramp + 32);
+            double first = Math.Max(0, seaKeep), last = total - Math.Max(0, apexKeep);
+            double usable = last - first;
+            reason = DeltaBraidStats.Reason.Short;
+            if (!(usable >= minLen)) return null;
+
+            reason = DeltaBraidStats.Reason.Narrow;
+            int count = Math.Clamp(o.MinCount + (int)Math.Floor(rnd(3) * (Math.Max(o.MinCount, o.MaxCount) - o.MinCount + 1)), 2, Math.Max(2, o.MaxCount));
+            float sub = size / count * 1.1f;
+            while (sub < o.MinSubSize && count > 2) { count--; sub = size / count * 1.1f; }
+            if (sub < o.MinSubSize) return null;
+            double minGap = sub + o.GapMargin;
+
+            double reachLen = Math.Clamp(usable * (o.ReachMin + (o.ReachMax - o.ReachMin) * rnd(1)), minLen, usable);
+            int candidates = Math.Min(12, (int)Math.Floor((usable - reachLen) / 16) + 1);
+            double step = candidates > 1 ? (usable - reachLen) / (candidates - 1) : 0;
+            int offset = (int)Math.Floor(rnd(2) * candidates);
+            int firstSide = rnd(5) < 0.5 ? 1 : -1;
+            var layouts = new List<Func<int, int>> { j => j % 2 == 0 ? firstSide : -firstSide, j => j % 2 == 0 ? -firstSide : firstSide };
+            if (count > 2) { layouts.Add(j => firstSide); layouts.Add(j => -firstSide); }
+
+            var best = DeltaBraidStats.Reason.Narrow;
+            for (int c = 0; c < candidates; c++)
+            {
+                double s0 = first + step * ((c + offset) % candidates), s1 = s0 + reachLen;
+                var a0 = At(line, arc, s0); var a1 = At(line, arc, s1);
+                // Only the channels near this reach matter.
+                double reachR = reachLen + 2 * (size + 2 * sub + o.LateralMax * 2 * size * (count - 1)) + o.Clearance + 64;
+                var mid = At(line, arc, (s0 + s1) * 0.5);
+                var near = new List<(P2 a, P2 b, float size)>();
+                if (others != null)
+                    foreach (var ob in others)
+                        if (RiverNet.DistToSegment(mid, ob.a, ob.b) < reachR) near.Add(ob);
+                foreach (var layout in layouts)
+                {
+                    var channels = SubChannels(line, arc, s0, s1, count, size, sub, minGap, o.LateralMin, o.LateralMax, ramp, o.MeanderFrac, layout, rnd);
+                    var r = CheckDelta(channels, line, size, sub, minGap, ramp, a0, a1, near, o, groundOk, clearance);
+                    if (r > best) best = r;
+                    if (r != DeltaBraidStats.Reason.Placed) continue;
+                    reason = DeltaBraidStats.Reason.Placed;
+                    var reach = new List<P2> { a0 };
+                    for (int k = 1; k + 1 < line.Count; k++) if (arc[k] > s0 && arc[k] < s1) reach.Add(line[k]);
+                    reach.Add(a1);
+                    return new BraidReach(reach, channels, size, sub, count, mid, new List<int>(), -1);
+                }
+            }
+            reason = best;
+            return null;
+        }
+
+        static DeltaBraidStats.Reason CheckDelta(List<List<P2>> channels, List<P2> line, float size, float sub, double minGap, double ramp,
+            P2 a0, P2 a1, List<(P2 a, P2 b, float size)> near, DeltaBraidOptions o, Func<List<P2>, bool> groundOk, Func<List<P2>, float, double> clearance)
+        {
+            for (int j = 0; j < channels.Count; j++)
+            {
+                foreach (var p in Dense(channels[j], 4))
+                {
+                    double own = DistToPolyline(p, line);
+                    bool atEnd = (p - a0).Length < ramp || (p - a1).Length < ramp;
+                    if (!atEnd && own - size - sub < minGap) return DeltaBraidStats.Reason.OwnGap;
+                    if (!atEnd)
+                        for (int k = 0; k < channels.Count; k++)
+                            if (k != j && DistToPolyline(p, channels[k]) - 2 * sub < minGap) return DeltaBraidStats.Reason.ChannelGap;
+                    if (own <= size) continue;   // still inside its own channel: adds nothing next to the others
+                    foreach (var ob in near)
+                        if (RiverNet.DistToSegment(p, ob.a, ob.b) - ob.size - sub < o.Clearance) return DeltaBraidStats.Reason.OtherGap;
+                }
+            }
+            foreach (var ch in channels)
+                if (groundOk != null && !groundOk(ch)) return DeltaBraidStats.Reason.Ground;
+            foreach (var ch in channels)
+                if (clearance != null && clearance(ch, sub) < o.Clearance) return DeltaBraidStats.Reason.Clearance;
+            return DeltaBraidStats.Reason.Placed;
+        }
 
         /// <summary>Lateral wobble at distance x along a Meander path built from (0,0) to (len,0): its Z, linearly interpolated.</summary>
         static double WobbleAt(List<P2> w, double x)

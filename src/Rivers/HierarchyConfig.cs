@@ -172,6 +172,12 @@ namespace RiverFeatures.Rivers
         public double BraidValleyFlatWidth = 2;
         /// <summary>Braid tuning: shortest reach in blocks (the reach is this to 1.5 x this long).</summary>
         public double BraidMinReach = 300;
+        /// <summary>1.1.0-dev.11: chance per delta reach (each wet arm and the main stem below the apex) of a braid (BraidsEnabled).</summary>
+        public double BraidDeltaChance = 0.5;
+        /// <summary>1.1.0-dev.11: most braids per delta.</summary>
+        public int BraidMaxPerDelta = 2;
+        /// <summary>1.1.0-dev.11: also try the old braids on wide main stems in long, flat valleys (paused: they almost never fit). Off by default.</summary>
+        public bool BraidMainStem = false;
         /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cobbles and boulders (RapidSurface). Off by default.</summary>
         public bool RapidsEnabled = false;
         /// <summary>Paused, experimental (1.1): alluvial fans (Fans.Plan) where dry rivers and small tributary tips leave steep ground, with dry distributaries and a gravel and sand cone (FanSurface). Off by default.</summary>
@@ -290,6 +296,8 @@ namespace RiverFeatures.Rivers
             BraidMaxSlope = Clamp(BraidMaxSlope, 0, 1, 0.02);
             BraidValleyFlatWidth = Clamp(BraidValleyFlatWidth, 0, 10, 2);
             BraidMinReach = Clamp(BraidMinReach, 50, 3000, 300);
+            BraidDeltaChance = Clamp(BraidDeltaChance, 0, 1, 0.5);
+            BraidMaxPerDelta = Math.Clamp(BraidMaxPerDelta, 0, 9);
             FanChance = Clamp(FanChance, 0, 1, 0.5);
             FanMinUpSlope = Clamp(FanMinUpSlope, 0, 2, 0.06);
             FanMaxDownSlope = Clamp(FanMaxDownSlope, 0, 1, 0.025);
@@ -322,6 +330,12 @@ namespace RiverFeatures.Rivers
         {
             KeepClear = BraidKeepClear, MinWidthShare = BraidMinWidthShare, MaxSlope = BraidMaxSlope,
             ValleyFlatWidth = BraidValleyFlatWidth, MinReach = BraidMinReach,
+        };
+
+        /// <summary>Delta braid options with the tunable keys applied (the arm gap follows DeltaArmGap).</summary>
+        public DeltaBraidOptions DeltaBraids() => new DeltaBraidOptions
+        {
+            Chance = BraidDeltaChance, MaxPerDelta = BraidMaxPerDelta, Clearance = Math.Max(8, DeltaArmGap),
         };
 
         /// <summary>Fan options with the tunable keys applied (the rest keep FanOptions' defaults).</summary>

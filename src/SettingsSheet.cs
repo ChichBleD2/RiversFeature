@@ -107,12 +107,15 @@ namespace RiverFeatures
             ["HeadwaterCalmBlocks"] = new("0..5000 blocks", "Flow speed ramps up from the sources over this distance."),
             ["HeadwaterMinSpeed"] = new("0.05..1", "Flow speed at the source."),
             ["TerrainNoiseShare"] = new("0..1", "How much landform noise the terrain estimate includes."),
-            ["BraidsEnabled"] = new("true/false", "Experimental (1.1): braided reaches with gravel bars on wide rivers in long, flat valleys (one per river at most; /rffind braid)."),
-            ["BraidKeepClear"] = new("0..2000 blocks", "Braids (experimental): the reach keeps this far from the mouth, sources, confluences, lakes, deltas, oxbows and traces."),
-            ["BraidMinWidthShare"] = new("0..1", "Braids (experimental): the stem must be at least this share of Rivers' maxSize wide along the reach."),
-            ["BraidMaxSlope"] = new("0..1 blocks per block", "Braids (experimental): steepest estimated ground step along the reach and its valley lines."),
-            ["BraidValleyFlatWidth"] = new("0..10 stem widths", "Braids (experimental): how far out the valley lines are checked for slope."),
-            ["BraidMinReach"] = new("50..3000 blocks", "Braids (experimental): shortest braided reach (up to 1.5 x this)."),
+            ["BraidsEnabled"] = new("true/false", "Experimental (1.1): braided delta reaches, 1 or 2 shallow side channels with sand and gravel bars beside delta arms and the stem below the apex (/rffind braid). New chunks only."),
+            ["BraidKeepClear"] = new("0..2000 blocks", "Main-stem braids (BraidMainStem): the reach keeps this far from the mouth, sources, confluences, lakes, deltas, oxbows and traces."),
+            ["BraidMinWidthShare"] = new("0..1", "Main-stem braids (BraidMainStem): the stem must be at least this share of Rivers' maxSize wide along the reach."),
+            ["BraidMaxSlope"] = new("0..1 blocks per block", "Main-stem braids (BraidMainStem): steepest estimated ground step along the reach and its valley lines."),
+            ["BraidValleyFlatWidth"] = new("0..10 stem widths", "Main-stem braids (BraidMainStem): how far out the valley lines are checked for slope."),
+            ["BraidMinReach"] = new("50..3000 blocks", "Main-stem braids (BraidMainStem): shortest braided reach (up to 1.5 x this)."),
+            ["BraidDeltaChance"] = new("0..1", "Braids (experimental): chance per delta reach (each wet arm and the stem below the apex) of a braid."),
+            ["BraidMaxPerDelta"] = new("0..9", "Braids (experimental): most braids per delta."),
+            ["BraidMainStem"] = new("true/false", "Braids (paused, experimental): also try the old braids on wide main stems in long, flat valleys; they almost never fit. Keep off."),
             ["RapidsEnabled"] = new("true/false", "Experimental (1.1): rapids, shallow stony bands on steep-banked river stretches (/rffind rapids)."),
             ["FansEnabled"] = new("true/false", "Paused, experimental (1.1), keep off: alluvial fans where dry rivers and small tributary tips leave steep ground for flat ground (dry distributaries, gravel and sand cone). New chunks only."),
             ["FanChance"] = new("0..1", "Fans (experimental): chance per candidate node with a slope break."),
@@ -140,7 +143,7 @@ namespace RiverFeatures
         public static string Build(TerrainWatersConfig lakes, HierarchyConfig rivers)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("River Features 1.1.0-dev.10 settings reference (rewritten at every server start; editing THIS file changes nothing).");
+            sb.AppendLine("River Features 1.1.0-dev.11 settings reference (rewritten at every server start; editing THIS file changes nothing).");
             sb.AppendLine("Edit the numbers in the two JSON files next to it, then restart the server (or /riverfeatures reload for the lakes file).");
             sb.AppendLine("Changes apply to newly generated chunks only. A world-creation setting other than 'Default' overrides its key for that world.");
             sb.AppendLine("Out-of-range values are clamped at load, a value that is not a number falls back to the default; the server log names both.");

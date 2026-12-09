@@ -69,6 +69,7 @@ namespace RiverFeatures.Rivers
             statCharSandy = statCharMixed = statCharRocky = statCharNoTerrain = 0; characterOff = false;
             statFans = statFanChannels = statFanOutside = statFanNoTerrain = 0; fansOff = false; fanStats.Reset();
             statBraids = statBraidChannels = statBraidNoTerrain = statBraidOutside = 0; braidsOff = false;
+            statDeltaBraids = statDeltaBraidChannels = 0; deltaBraidsOff = false; deltaBraidStats.Clear();
             lock (braidStatsLock) braidStats = new BraidStats();
             statRegions = statEmptyRegions = statRegionErrors = statRextSkipped = 0; zonesErrorLogged = 0;
             Array.Clear(statDeltaLooks, 0, statDeltaLooks.Length);
@@ -184,6 +185,10 @@ namespace RiverFeatures.Rivers
                 api.Logger.Notification("[RiverFeatures] this session: rivers {0}, forks made secondary {1}, tributary nodes narrowed {2}, deltas {3} ({4} channels), oxbow lakes {5} (placed at another spot {6}, no spot on flat ground clear of other rivers and lakes {21}), headwater nodes trimmed on steep ground {7}, headwater nodes slowed {8}, rivers stopped at the node cap {9}, river mouths without an ocean map (no delta possible) {10}, river mouths faded at the coast {11}, dry river nodes {12}, dry oxbows {13}, deltas by type small/carving/shallow {14}/{15}/{16}, source lakes {17} (teardrop/oval/finger/winding/lobed {18}; not found to reshape {19}; clear of rivers as planned/other variant/shrunk/small pond/removed {20}).",
                     statRivers, statForks, statCapped, statDeltas, statDeltaChannels, statOxbows, statOxbowsMoved, statTrimmed, statSlowed, statStopped, statDeltaNoOcean, statMouthColumns, statDryNodes, statDryOxbows, statDeltaSmall, statDeltaCarving, statDeltaShallow, statLakes, statLakeShapes0 + "/" + statLakeShapes1 + "/" + statLakeShapes2 + "/" + statLakeShapes3 + "/" + statLakeShapes4, statLakeMissed, statLakeFits + "/" + statLakeVaried + "/" + statLakeShrunk + "/" + statLakePond + "/" + statLakeDropped, statOxbowsNoSpot));
             if (cfg.BraidsEnabled)
+                api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 delta braids (experimental) this session: "
+                    + statDeltaBraids + " braids, " + statDeltaBraidChannels + " side channels" + (deltaBraidsOff ? "; switched off after an error (see above)" : "")
+                    + "; delta reaches by outcome: " + deltaBraidStats + "."));
+            if (cfg.BraidsEnabled && cfg.BraidMainStem)
                 api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 braided reaches (experimental) this session: "
                     + statBraids + " braids, " + statBraidChannels + " side channels" + (braidsOff ? "; switched off after an error (see above)" : "")
                     + "; planned but outside the region margin " + statBraidOutside + ", rivers without a terrain estimate " + statBraidNoTerrain
@@ -694,6 +699,7 @@ namespace RiverFeatures.Rivers
                     // Flight test 17 (-18280,-18235): one straight node read as a canal cut through the land, so each channel is
                     // a gently meandering path of connected pieces (RiverNet.Meander), unless the curve leaves low ground.
                     // 1.1 delta arms: a curve is kept only where it stays clear of the stem and of every other arm (ArmPaths).
+                    var arms = new List<DeltaArm>();
                     var armPaths = RiverNet.ArmPaths(channels, RiverNet.StemLine(net, h, i), m.StartSize, deltaApex, (m.Start - deltaApex).Normalized(),
                         cfg.DeltaArmGap, ci => salt => RiverNet.Hash01(seed, mx, mz, 800 + 10 * ci + salt),
                         pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise));
@@ -723,6 +729,7 @@ namespace RiverFeatures.Rivers
                         // connector sampling rounds every joint. A path of only two points (the straight fallback) stays a
                         // single jittered node, as before flight test 17.
                         float spd = chDry ? 0f : c.Speed;
+                        int armFirst = nodes.Count;
                         if (path.Count > 2)
                         {
                             var chainPts = new List<P2>(path); chainPts.Reverse();   // sea end first: each node's parent is downstream
@@ -737,6 +744,7 @@ namespace RiverFeatures.Rivers
                         }
                         for (int k = path.Count - 1; k > 0; k--) pieces.Add((path[k], path[k - 1], c.Size));
                         if (chDry) CountOnce(ref statDeltaDryChannels);
+                        arms.Add(new DeltaArm(armFirst, nodes.Count, c.Size, spd, chDry, info != null && info.Groove));
                     }
                     var dk = channels[0].Kind;
                     if (dk == DeltaKind.Shallow && dryOn)
@@ -765,6 +773,15 @@ namespace RiverFeatures.Rivers
                             });
                             if (q == 0) rv.NodeSpeed.SetValue(nodes[j], 0.3f);
                         }
+                    }
+                    // 1.1.0-dev.11: braids on the delta's own reaches (its wet arms and the stem below the apex), along the
+                    // centre lines Rivers carves. Their side channels join the delta's banks (pieces) and the obstacles below.
+                    if (cfg.BraidsEnabled && !braidsOff && !deltaBraidsOff)
+                    {
+                        var stemNodes = new List<int>();
+                        for (int j = i, k = 0; j >= 0 && k < 24 && !net[j].IsLake; j = h.MainChild[j], k++) stemNodes.Add(j);
+                        AddDeltaBraids(__instance, nodes, net, h, i, arms, stemNodes, !rextActive, deltaApex, dk == DeltaKind.Shallow && dryOn,
+                            model, gt, origin, riversMax, loaded, p => Inside(p) && InsideBy(p, regionSize, 64 + margin), pieces, mx, mz);
                     }
                     CountOnce(ref dk == DeltaKind.Small ? ref statDeltaSmall : ref dk == DeltaKind.Shallow ? ref statDeltaShallow : ref statDeltaCarving);
                     var look = traits.Look;
@@ -877,10 +894,10 @@ namespace RiverFeatures.Rivers
                     }
                 }
 
-                // 1.1: braided reaches (BraidsEnabled, off by default). Added after every other feature, so nothing above changes;
+                // 1.1: braided main-stem reaches (BraidsEnabled and BraidMainStem, both off by default; paused). Added after every other feature, so nothing above changes;
                 // the reach keeps clear of the deltas, oxbows and traces just added.
-                if (cfg.BraidsEnabled && !braidsOff && (model == null || double.IsNaN(origin.X))) CountOnce(ref statBraidNoTerrain);
-                if (cfg.BraidsEnabled && !braidsOff && model != null && !double.IsNaN(origin.X))
+                if (cfg.BraidsEnabled && cfg.BraidMainStem && !braidsOff && (model == null || double.IsNaN(origin.X))) CountOnce(ref statBraidNoTerrain);
+                if (cfg.BraidsEnabled && cfg.BraidMainStem && !braidsOff && model != null && !double.IsNaN(origin.X))
                     AddBraids(__instance, nodes, net, h, dry, firstAdded, model, origin, riversMax, loaded, Inside);
 
                 // 1.1: alluvial fans (FansEnabled, off by default): dry distributaries from a slope-break apex, clear of every
@@ -979,6 +996,175 @@ namespace RiverFeatures.Rivers
             {
                 fansOff = true;
                 sapi?.Logger.Warning("[RiverFeatures] {0}", "alluvial fans failed and are off for the rest of the session (everything else keeps working): " + e);
+            }
+        }
+
+        /// <summary>One delta arm as added to the river: its nodes [First, End) in river.nodes, sea end first.</summary>
+        readonly record struct DeltaArm(int First, int End, float Size, float Speed, bool Dry, bool Shallow);
+
+        static long statDeltaBraids, statDeltaBraidChannels;
+        static readonly DeltaBraidStats deltaBraidStats = new DeltaBraidStats();
+        static volatile bool deltaBraidsOff;
+
+        /// <summary>The carved centre line of consecutive nodes (RiversAdapter.Polyline of each, joined; shared joints once).</summary>
+        static List<P2> CarvedLine(IList nodes, IEnumerable<int> idx)
+        {
+            var line = new List<P2>();
+            foreach (int k in idx)
+                foreach (var p in rv.Polyline(nodes[k]))
+                    if (line.Count == 0 || (p - line[^1]).Length > 1e-6) line.Add(p);
+            return line;
+        }
+
+        /// <summary>
+        /// 1.1.0-dev.11: braids on one delta's own reaches (Braids.PlanOnDeltaLine): every wet arm, then the main stem between
+        /// the coast and the apex (not beside Rivers Extended, whose estuary owns the mouth), each along the centre line
+        /// Rivers carves for it (RiversAdapter.Polyline). Side channels are linked chains from the reach's sea end up to its
+        /// upstream end, both on the carved line, with the reach's flow speed. Rivers keeps every channel's water at sea level
+        /// - 1, so only bed depth varies: with the dry-channel hook a side channel's bed is capped 1 block below the water on
+        /// shallow reaches (the shallow plain's own 1 block) and 1 or 2 elsewhere (Rapids.BedCap, the bed cap without the old
+        /// off-by-one), so every side channel holds water and stays connected to its reach at both ends. Bars between the
+        /// channels are laid by the chunk pass (BraidZones / BraidSurface); the side channels also join the delta's banks
+        /// (<paramref name="pieces"/>). Isolated: a failure switches only delta braids off for the session.
+        /// </summary>
+        static void AddDeltaBraids(object river, IList nodes, List<NetNode> net, Hierarchy h, int mouth, List<DeltaArm> arms, List<int> stemNodes,
+            bool stemOk, P2 apex, bool shallowStem, TerrainModel model, GameTerrain gt, P2 origin, float riversMax, object loaded,
+            System.Func<P2, bool> inside, List<(P2 a, P2 b, float size)> pieces, long mx, long mz)
+        {
+            try
+            {
+                var o = cfg.DeltaBraids();
+                if (o.MaxPerDelta <= 0) return;
+                var o0 = origin;
+                bool OnLand(P2 q) => gt.OceanAt(o0.X + q.X, o0.Z + q.Z) < oceanThreshold;
+                bool GroundOk(List<P2> pts) => Braids.Dense(pts, 8).All(OnLand)
+                    && !(model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise));
+                double Clear(List<P2> pts, float size)
+                {
+                    if (currentRegion == null) return double.PositiveInfinity;
+                    var pc = new List<LakeShapes.Piece>();
+                    for (int k = 0; k + 1 < pts.Count; k++) pc.Add(new LakeShapes.Piece(pts[k], pts[k + 1], size, size, k - 1));
+                    var mid = pts[pts.Count / 2];
+                    double best = double.PositiveInfinity;
+                    var others = rv.ObstaclesNear(currentRegion, river, null, mid, 600, riversMax).Where(x => !x.Own).ToList();
+                    if (others.Count > 0) best = Math.Min(best, LakeShapes.Clearance(pc, others, pts[0], 0));
+                    var lakes = rv.ObstaclesNear(currentRegion, null, null, mid, 600, 0f, lakesOnly: true);
+                    if (lakes.Count > 0) best = Math.Min(best, LakeShapes.Clearance(pc, lakes, pts[0], 0));
+                    return best;
+                }
+
+                // The delta's reaches, each with its carved line (sea end first).
+                var reaches = new List<(List<P2> line, float size, float speed, bool shallow, double seaKeep, int arm)>();
+                for (int a = 0; a < arms.Count; a++)
+                {
+                    var arm = arms[a];
+                    if (arm.End <= arm.First) continue;
+                    var line = CarvedLine(nodes, Enumerable.Range(arm.First, arm.End - arm.First));
+                    if (arm.Dry) { if (!repeatBuild) deltaBraidStats.Add(DeltaBraidStats.Reason.Dry); continue; }
+                    reaches.Add((line, arm.Size, arm.Speed, arm.Shallow, o.SeaKeep, a));
+                }
+                var stemUsed = new HashSet<int>();
+                if (stemOk && stemNodes.Count > 0)
+                {
+                    var full = CarvedLine(nodes, stemNodes);
+                    var arc = Braids.ArcOf(full);
+                    // Cut at the apex.
+                    double apexArc = 0, bestD = double.MaxValue;
+                    for (int k = 0; k + 1 < full.Count; k++)
+                    {
+                        double d = RiverNet.DistToSegment(apex, full[k], full[k + 1]);
+                        if (d < bestD) { bestD = d; apexArc = arc[k] + Math.Min((apex - full[k]).Length, arc[k + 1] - arc[k]); }
+                    }
+                    var line = new List<P2>();
+                    for (int k = 0; k < full.Count && arc[k] < apexArc; k++) line.Add(full[k]);
+                    line.Add(apex);
+                    // The stem keeps clear of its coast and its mouth fade (river mouths fade out past the coast).
+                    var cst = RiverNet.FindCoast(net, h, mouth, q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold);
+                    double coastArc = double.NaN;
+                    if (cst != null)
+                    {
+                        bestD = double.MaxValue;
+                        for (int k = 0; k + 1 < line.Count; k++)
+                        {
+                            double d = RiverNet.DistToSegment(cst.Value.Coast, line[k], line[k + 1]);
+                            if (d < bestD) { bestD = d; coastArc = arc[k] + Math.Min((cst.Value.Coast - line[k]).Length, arc[k + 1] - arc[k]); }
+                        }
+                    }
+                    double acc = 0; float size = float.MaxValue;
+                    foreach (int j in stemNodes)
+                    {
+                        if (acc >= apexArc) break;
+                        stemUsed.Add(j);
+                        size = Math.Min(size, net[j].StartSize);
+                        acc += net[j].Length;
+                    }
+                    float speed = 1f;
+                    try { speed = Convert.ToSingle(rv.NodeSpeed.GetValue(nodes[mouth])); } catch (Exception) { }
+                    if (!double.IsNaN(coastArc) && line.Count >= 2 && size < float.MaxValue)
+                        reaches.Add((line, size, speed, shallowStem, coastArc + 0.67 * Math.Max(8, cfg.MouthFadeBlocks) + 16, -1));
+                }
+                if (reaches.Count == 0) return;
+
+                // Every other channel near the delta, as carved: the river tree (not the stem stretch a stem braid sits on),
+                // the arms, and side channels placed before.
+                double reachR = 0;
+                foreach (var r in reaches) reachR = Math.Max(reachR, Braids.ArcOf(r.line)[^1]);
+                reachR += 400;
+                var tree = new List<(P2 a, P2 b, float size, int node)>();
+                for (int j = 0; j < net.Count && j < nodes.Count; j++)
+                {
+                    if (RiverNet.DistToSegment(apex, net[j].Start, net[j].End) > reachR) continue;
+                    var pl = rv.Polyline(nodes[j]);
+                    float s = Math.Max(net[j].StartSize, net[j].EndSize);
+                    for (int k = 0; k + 1 < pl.Count; k++) tree.Add((pl[k], pl[k + 1], s, j));
+                }
+                var armPieces = new List<(P2 a, P2 b, float size, int arm)>();
+                foreach (var r in reaches) if (r.arm >= 0) for (int k = 0; k + 1 < r.line.Count; k++) armPieces.Add((r.line[k], r.line[k + 1], r.size, r.arm));
+                for (int a = 0; a < arms.Count; a++)
+                    if (arms[a].Dry && arms[a].End > arms[a].First)
+                    {
+                        var dl = CarvedLine(nodes, Enumerable.Range(arms[a].First, arms[a].End - arms[a].First));
+                        for (int k = 0; k + 1 < dl.Count; k++) armPieces.Add((dl[k], dl[k + 1], arms[a].Size, a));
+                    }
+                var placed = new List<(P2 a, P2 b, float size)>();
+
+                int count = 0;
+                for (int ri = 0; ri < reaches.Count; ri++)
+                {
+                    var r = reaches[ri];
+                    if (count >= o.MaxPerDelta) { if (!repeatBuild) deltaBraidStats.Add(DeltaBraidStats.Reason.Limit); continue; }
+                    var others = new List<(P2 a, P2 b, float size)>(placed);
+                    foreach (var t in tree) if (r.arm >= 0 || !stemUsed.Contains(t.node)) others.Add((t.a, t.b, t.size));
+                    foreach (var ap in armPieces) if (ap.arm != r.arm) others.Add((ap.a, ap.b, ap.size));
+                    int salt0 = 1800 + 50 * (r.arm >= 0 ? r.arm : 9);
+                    var b = Braids.PlanOnDeltaLine(r.line, r.size, r.seaKeep, o.ApexKeep, o, others, GroundOk, Clear,
+                        salt => RiverNet.Hash01(seed, mx, mz, salt0 + salt), out var reason);
+                    if (b != null && !b.Channels.All(ch => ch.All(inside))) { b = null; reason = DeltaBraidStats.Reason.Outside; }
+                    if (!repeatBuild) deltaBraidStats.Add(reason);
+                    if (b == null) continue;
+                    count++;
+                    int depth = r.shallow ? 1 : RiverNet.Hash01(seed, mx, mz, salt0 + 49) < 0.5 ? 1 : 2;
+                    var info = dryOn ? new DryChannels.Info { Cap = BedBankCap(loaded, depth) } : null;
+                    foreach (var ch in b.Channels)
+                    {
+                        int before = nodes.Count;
+                        rv.AddChain(river, ch, b.SubSize, seed, r.speed);
+                        if (info != null) for (int k = before; k < nodes.Count; k++) DryChannels.Register(nodes[k], info);
+                        for (int k = 0; k + 1 < ch.Count; k++) { pieces.Add((ch[k], ch[k + 1], b.SubSize)); placed.Add((ch[k], ch[k + 1], b.SubSize)); }
+                    }
+                    CountOnce(ref statDeltaBraids); CountOnce(ref statDeltaBraidChannels, b.Channels.Count);
+                    LogOnce(origin.X + b.Mid.X, origin.Z + b.Mid.Z, "braid");
+                    var zone = new BraidZone();
+                    List<(double, double)> World(List<P2> pts) => pts.Select(p => (o0.X + p.X, o0.Z + p.Z)).ToList();
+                    zone.AddChannel(World(b.Reach), b.StemSize);
+                    foreach (var ch in b.Channels) zone.AddChannel(World(ch), b.SubSize);
+                    BraidZones.Add(origin.X + b.Mid.X, origin.Z + b.Mid.Z, zone);
+                }
+            }
+            catch (Exception e)
+            {
+                deltaBraidsOff = true;
+                sapi?.Logger.Warning("[RiverFeatures] {0}", "delta braids failed and are off for the rest of the session (everything else keeps working): " + e);
             }
         }
 

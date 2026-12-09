@@ -388,10 +388,11 @@ namespace RiverFeatures
                         if (ctx.LakeEdit[i] && ctx.WaterPlaced[i]) { sx += i % ChunkCtx.Size; sz += i / ChunkCtx.Size; n++; }
                     if (n > 0) FeatureLog.AddOncePerCell(ctx.BaseX + sx / n, ctx.BaseZ + sz / n, "lake", 64);
                 }
+                // 1.1: gravel and sand bars between braided channels (BraidsEnabled only), before the delta banks (1.1.0-dev.11:
+                // braids sit in deltas; their bars keep the bar look) and before swamps.
+                if (Rivers.RiverHierarchySystem.BraidSurfaceOn) BraidSurface.Apply(ctx);
                 // Stage 2: delta bank character (material, plants) before swamps, which then skip those columns.
                 if (Rivers.RiverHierarchySystem.DeltaSurfaceOn) DeltaSurface.Apply(ctx);
-                // 1.1: gravel bars between braided channels (BraidsEnabled only), also before swamps.
-                if (Rivers.RiverHierarchySystem.BraidSurfaceOn) BraidSurface.Apply(ctx);
                 // 1.1: cobbles and boulders at rapids (RapidsEnabled only).
                 if (Rivers.RiverHierarchySystem.RapidSurfaceOn) RapidSurface.Apply(ctx);
                 // 1.1: gravel and sand cones at alluvial fans (FansEnabled only), dry land only.
