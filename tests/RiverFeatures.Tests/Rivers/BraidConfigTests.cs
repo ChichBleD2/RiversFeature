@@ -5,75 +5,77 @@ using Xunit;
 
 namespace RiverFeatures.Tests.Rivers
 {
-    /// <summary>1.1: braid tuning keys in riverfeatures-rivers.json (BraidKeepClear and friends).</summary>
+    /// <summary>1.1.0-dev.16: braid keys in riverfeatures-rivers.json (BraidNet) and the Braided delta share.</summary>
     public class BraidConfigTests
     {
         [Fact]
-        public void Defaults_MatchThePlannerDefaults()
-        {
-            var o = new HierarchyConfig().Braids();
-            var d = new BraidOptions();
-            Assert.Equal(d.KeepClear, o.KeepClear);
-            Assert.Equal(d.MinWidthShare, o.MinWidthShare);
-            Assert.Equal(d.MaxSlope, o.MaxSlope);
-            Assert.Equal(d.ValleyFlatWidth, o.ValleyFlatWidth);
-            Assert.Equal(d.MinReach, o.MinReach);
-            Assert.Equal(d.Chance, o.Chance);
-            Assert.Equal(d.TreeClearance, o.TreeClearance);
-        }
-
-        [Fact]
         public void Keys_ReachThePlanner()
         {
-            var c = new HierarchyConfig { BraidKeepClear = 80, BraidMinWidthShare = 0.3, BraidMaxSlope = 0.1, BraidValleyFlatWidth = 1, BraidMinReach = 200 };
-            var o = c.Braids();
-            Assert.Equal(80, o.KeepClear);
-            Assert.Equal(0.3, o.MinWidthShare);
-            Assert.Equal(0.1, o.MaxSlope);
-            Assert.Equal(1, o.ValleyFlatWidth);
-            Assert.Equal(200, o.MinReach);
+            var c = new HierarchyConfig { BraidSpacing = 90, BraidFlatSlope = 0.05, BraidSideFlowShare = 0.5, BraidSinuosity = 1.3, BraidBeltRatio = 4 };
+            var o = c.BraidNet(0.7);
+            Assert.Equal(0.7, o.Chance);
+            Assert.Equal(90, o.Spacing);
+            Assert.Equal(0.05, o.MaxSlope);
+            Assert.Equal(0.35, o.SideFlowMin, 6);
+            Assert.Equal(0.65, o.SideFlowMax, 6);
+            Assert.Equal(1.3, o.Sinuosity);
+            Assert.Equal(4, o.BeltRatio);
+            Assert.Equal(new BraidNetOptions().Clearance, o.Clearance);
+            Assert.Equal(System.Math.Max(8, c.DeltaArmGap), c.BraidNet(1, delta: true).Clearance);
         }
 
         [Fact]
         public void Sanitize_ClampsOutOfRange_AndRestoresNaN()
         {
-            var c = new HierarchyConfig { BraidKeepClear = -5, BraidMinWidthShare = 3, BraidMaxSlope = double.NaN, BraidValleyFlatWidth = 99, BraidMinReach = 1 };
+            var c = new HierarchyConfig { BraidRiverChance = 3, BraidFlatSlope = double.NaN, BraidSinuosity = 0.5, BraidSpacing = -1, BraidSideFlowShare = 2, DeltaBraidedShare = -1 };
             c.Sanitize();
-            Assert.Equal(0, c.BraidKeepClear);
-            Assert.Equal(1, c.BraidMinWidthShare);
-            Assert.Equal(0.02, c.BraidMaxSlope);
-            Assert.Equal(10, c.BraidValleyFlatWidth);
-            Assert.Equal(50, c.BraidMinReach);
+            Assert.Equal(1, c.BraidRiverChance);
+            Assert.Equal(0.03, c.BraidFlatSlope);
+            Assert.Equal(1, c.BraidSinuosity);
+            Assert.Equal(0, c.BraidSpacing);
+            Assert.Equal(0.8, c.BraidSideFlowShare);
+            Assert.Equal(0, c.DeltaBraidedShare);
         }
 
         [Fact]
-        public void Keys_AreWrittenAndReadBack_AndOldFilesGetDefaults()
+        public void OldBraidKeys_AreDropped_NewKeysGetDefaults()
         {
-            var o = JObject.Parse(JsonConvert.SerializeObject(new HierarchyConfig { BraidKeepClear = 120 }));
-            foreach (var key in new[] { "BraidKeepClear", "BraidMinWidthShare", "BraidMaxSlope", "BraidValleyFlatWidth", "BraidMinReach" }) Assert.NotNull(o[key]);
-            Assert.Equal(120, JsonConvert.DeserializeObject<HierarchyConfig>(o.ToString()).BraidKeepClear);
-
-            var old = JsonConvert.DeserializeObject<HierarchyConfig>("{\"ConfigVersion\":9,\"BraidsEnabled\":true}");
+            var old = JsonConvert.DeserializeObject<HierarchyConfig>("{\"ConfigVersion\":13,\"BraidsEnabled\":true,\"BraidKeepClear\":120,\"BraidMaxPerDelta\":2,\"BraidMainStem\":false}");
             Assert.True(old.Migrate());
+            old.Sanitize();
             Assert.Equal(HierarchyConfig.CurrentVersion, old.ConfigVersion);
             Assert.True(old.BraidsEnabled);
-            Assert.Equal(200, old.BraidKeepClear);
+            Assert.True(old.BraidOnRivers);
+            Assert.Equal(160, old.BraidSpacing);
+            var back = JObject.Parse(JsonConvert.SerializeObject(old));
+            foreach (var key in new[] { "BraidKeepClear", "BraidMaxPerDelta", "BraidMainStem" }) Assert.Null(back[key]);
+            foreach (var key in new[] { "BraidOnRivers", "BraidRiverChance", "BraidFlatSlope", "BraidSideFlowShare", "BraidSinuosity", "BraidBeltRatio", "BraidSpacing", "BraidedApexReach", "DeltaBraidedShare" })
+                Assert.NotNull(back[key]);
         }
 
         [Fact]
-        public void LowerKeepClear_LetsABraidThroughBetweenFeatures()
+        public void BraidedDeltas_OnlyWithBraidsEnabled()
         {
-            // A 2000-block stem with features every 400 blocks: nothing at 200, a braid at 50 with a short reach.
-            var net = new System.Collections.Generic.List<NetNode>();
-            var at = new P2(1000, 1000);
-            for (int i = 0; i < 8; i++) { var e = at + new P2(0, 250); net.Add(new NetNode { Start = at, End = e, Parent = i - 1, StartSize = 32, EndSize = 32 }); at = e; }
-            var keep = new System.Collections.Generic.List<P2>();
-            for (int k = 0; k <= 5; k++) keep.Add(new P2(1000, 1000 + 400 * k));
-            System.Func<int, double> rnd = salt => RiverNet.Hash01(1, 7, 11, salt);
-            var strict = new HierarchyConfig().Braids();
-            var loose = new HierarchyConfig { BraidKeepClear = 50, BraidMinReach = 200 }.Braids();
-            Assert.Empty(Braids.Plan(net, RiverNet.Classify(net), 50f, strict, (p, e) => 0, null, keep, null, rnd));
-            Assert.Single(Braids.Plan(net, RiverNet.Classify(net), 50f, loose, (p, e) => 0, null, keep, null, rnd));
+            var off = new HierarchyConfig { BraidsEnabled = false };
+            Assert.Equal(0, off.DeltaKindShares().braided);
+            Assert.Equal(0, off.Delta().BraidedShare);
+            var on = new HierarchyConfig { BraidsEnabled = true };
+            var (s, h, c, b) = on.DeltaKindShares();
+            Assert.Equal(1, s + h + c + b, 6);
+            Assert.InRange(b, 0.24, 0.26);   // 0.333 next to three weights adding up to 1
+            Assert.Equal(b, on.Delta().BraidedShare, 6);
+            // The three keep their relative split.
+            var (s0, h0, c0) = on.DeltaTypeShares();
+            Assert.Equal(s0 / c0, s / c, 6);
+            Assert.Equal(h0 / c0, h / c, 6);
+        }
+
+        [Fact]
+        public void RollKind_CoversBraided()
+        {
+            var o = new HierarchyConfig { BraidsEnabled = true, DeltaSmallShare = 0, DeltaShallowShare = 0, DeltaCarvingShare = 0.5, DeltaBraidedShare = 0.5 }.Delta();
+            Assert.Equal(DeltaKind.Braided, RiverNet.RollKind(o, 0.2));
+            Assert.Equal(DeltaKind.Carving, RiverNet.RollKind(o, 0.8));
         }
     }
 }

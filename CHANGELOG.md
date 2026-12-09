@@ -2,6 +2,46 @@
 
 ## 1.1.0 (unreleased)
 
+Version 1.1.0-dev.16 replaces braided channels with a new, dedicated planner and adds the Braided delta type. The file
+format version is now 14.
+
+### Added
+- Braided channels are a new module (`BraidNet`, Layer A) instead of the old main-stem and delta planners. A braid
+  can split off any wet channel line: a river's main stem, a large tributary, a delta's stem or any delta arm. It is
+  not limited to extensions at the ends of delta arms. Each braid has 1..3 side channels.
+  - Each side channel takes a share of the parent's flow, and its width follows that share (width ~ sqrt(flow)), so
+    side channels have different widths. They narrow toward their split and join points and vary along their length.
+  - Paths follow a sine-generated meander, after the braided-stream curves of the Watersheds mod: the bend angle
+    comes from the sinuosity and the wavelength from a belt-to-width ratio. The meander fades out at both ends and is
+    smoothed between passes.
+  - A side channel leaves and rejoins its parent at a low angle and never turns sharply. No piece heads more than 50
+    degrees off its parent's direction.
+- The Braided delta type, next to small, shallow and carving (`DeltaBraidedShare`, only with `BraidsEnabled`).
+  - Carving deltas cut deep, incised arms.
+  - Braided deltas have wider, slower, shallow arms: the shallow plain without the incised groove of shallow deltas.
+    Their stem and every wet arm are braided, with bars between the channels.
+  - Their apex sits 1.6 x as far up from the coast, and the braided, shallow stretch runs on up the river past it
+    (`BraidedApexReach`).
+- Config keys, all on the Config lib page:
+  - `BraidOnRivers`, `BraidRiverChance`, `BraidFlatSlope` and `BraidMinRiverSize`.
+  - `BraidMaxRise`, `BraidSideFlowShare`, `BraidSinuosity` and `BraidBeltRatio`.
+  - `BraidSpacing`, `BraidedApexReach` and `DeltaBraidedShare`.
+- One shutdown log line counts braids on rivers and in deltas, and gives the outcome of every stretch tried.
+
+### Changed
+- Removed the caps that cut braids short: the 200-block keep-clear search, the shortest-reach limit, at most 2 braids
+  per delta, one braid per river and the 12-candidate limit. A long flat reach now gets as many braids as fit,
+  `BraidSpacing` apart.
+- Removed config keys (dropped from old files on load): `BraidKeepClear`, `BraidMinWidthShare`, `BraidMaxSlope`,
+  `BraidValleyFlatWidth`, `BraidMinReach`, `BraidMaxPerDelta`, `BraidMainStem` and `BraidDeltaMaxSlope`.
+
+### Fixed
+- Delta braids use the same safeguards as the 1.1.0-dev.12 to dev.15 delta fixes:
+  - They stay on land by the shoreline test.
+  - Their pieces join the delta's depth clamp and bank zone, so they cannot dig pits inside the delta.
+  - The heading check keeps them from cutting across the delta.
+
+
 Version 1.1.0-dev.15 fixes the root cause of deltas reaching out to sea. The file format version stays 13.
 
 ### Fixed

@@ -76,7 +76,7 @@ namespace RiverFeatures
             return groups.Count == 0 ? "nothing logged yet" : string.Join(", ", groups);
         }
 
-        const string KindsHelp = "river [all] [minBlocks] [maxBlocks] (by main-stem length, rivers within 24000 blocks of you; no numbers = the longest; all = the whole session), lake (source lakes; plain lakes are deferred in 1.0.0), lake-source (-oval, -finger, -winding, -lobed, -teardrop), delta (shape: small, carving, shallow; look: sandy, marshy, overgrown, dry, intermittent, rocky; e.g. delta-marshy, delta-shallow-dry), oxbow, oxbow-dry, dry-river, trace (-channel, -backwater, -pocket), swamp, braid, rapids, fan, river-sandy, river-mixed and river-rocky (1.1, experimental, only when enabled); '/rffind kinds' lists what was logged";
+        const string KindsHelp = "river [all] [minBlocks] [maxBlocks] (by main-stem length, rivers within 24000 blocks of you; no numbers = the longest; all = the whole session), lake (source lakes; plain lakes are deferred in 1.0.0), lake-source (-oval, -finger, -winding, -lobed, -teardrop), delta (shape: small, carving, shallow, braided; look: sandy, marshy, overgrown, dry, intermittent, rocky; e.g. delta-marshy, delta-shallow-dry), oxbow, oxbow-dry, dry-river, trace (-channel, -backwater, -pocket), swamp, braid, rapids, fan, river-sandy, river-mixed and river-rocky (1.1, experimental, only when enabled); '/rffind kinds' lists what was logged";
         /// <summary>
         /// 1.1.0-dev.12: the /rffind reply when nothing of <paramref name="kind"/> was logged. For braids it says why when they
         /// are off: BraidsEnabled is false by default, so no braid is ever made or logged until it is switched on. Pure.
@@ -86,7 +86,7 @@ namespace RiverFeatures
             string s = "No '" + kind + "' logged this session (kinds: " + KindsHelp + "). Explore or restart to log new regions.";
             if (kind != null && kind.StartsWith("braid", StringComparison.OrdinalIgnoreCase))
                 s += braidsEnabled
-                    ? " Braids are on (BraidsEnabled): they form only on flat delta reaches (BraidDeltaChance, BraidDeltaMaxSlope) in newly generated regions; the server log's '1.1 delta braids' line at shutdown lists why reaches were left out."
+                    ? " Braids are on (BraidsEnabled): they form only over low, flat ground (BraidFlatSlope, BraidMaxRise) on rivers and in deltas, in newly generated regions; the server log's '1.1 braided channels' line at shutdown lists why stretches were left out."
                     : " Braids are OFF: set BraidsEnabled to true in ModConfig/riverfeatures-rivers.json (or the Config lib page), restart and explore new regions.";
             return s;
         }

@@ -52,7 +52,7 @@ namespace RiverFeatures.Rivers
 
         /// <summary>File layout version; files from 0.1.0 (version 0/1) get the new oxbow defaults where they still hold the old ones.</summary>
         public int ConfigVersion = 0; // a file without the key is from 0.1.0; Migrate() sets CurrentVersion
-        public const int CurrentVersion = 13;
+        public const int CurrentVersion = 14;
 
         /// <summary>Upgrades an older file in place; returns true when anything changed (the caller saves).</summary>
         public bool Migrate()
@@ -69,6 +69,7 @@ namespace RiverFeatures.Rivers
             if (ConfigVersion < 7 && LakeRiverClearance == 14) LakeRiverClearance = 32;
             // Version 13: the delta type split got its third weight; carving was "the rest" before, so an old file keeps its split.
             if (ConfigVersion < 13) DeltaCarvingShare = Math.Round(Math.Max(0, 1 - DeltaSmallShare - DeltaShallowShare), 3);
+            // Version 14 (1.1.0-dev.16): the old braid tuning keys are gone (RemovedKeys); the new ones come with their defaults.
             // Versions 3 to 12 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags, braid and fan tuning); no upgrade ever turns a feature on; their defaults come from the field initialisers.
             ConfigVersion = CurrentVersion;
             return true;
@@ -178,26 +179,32 @@ namespace RiverFeatures.Rivers
         public double BranchMinSpacing = 32;
 
         // ---- 1.1: feature flags (BraidsEnabled and RapidsEnabled are experimental; the others are read and saved but not used yet) ----
-        /// <summary>Experimental (1.1): braided reaches (Braids.Plan) with gravel bars (BraidSurface). Off by default.</summary>
+        /// <summary>Experimental (1.1): braided channels (BraidNet) with bars (BraidSurface), and the Braided delta type. Off by default.</summary>
         public bool BraidsEnabled = false;
-        /// <summary>Braid tuning (1.1, experimental; BraidOptions): least blocks from the reach to the mouth, sources, confluences, lakes and features already placed.</summary>
-        public double BraidKeepClear = 200;
-        /// <summary>Braid tuning: the stem's half-width along the whole reach must be at least this share of Rivers' maxSize.</summary>
-        public double BraidMinWidthShare = 0.6;
-        /// <summary>Braid tuning: steepest estimated ground step allowed along the reach (blocks per block, on the centre line and both valley lines).</summary>
-        public double BraidMaxSlope = 0.02;
-        /// <summary>Braid tuning: the valley lines checked for slope lie this many stem widths out from the centre line.</summary>
-        public double BraidValleyFlatWidth = 2;
-        /// <summary>Braid tuning: shortest reach in blocks (the reach is this to 1.5 x this long).</summary>
-        public double BraidMinReach = 300;
-        /// <summary>1.1.0-dev.11: chance per delta reach (each wet arm and the main stem below the apex) of a braid (BraidsEnabled).</summary>
+        /// <summary>1.1.0-dev.16: braids also on main stems and large tributaries over low, flat ground (not only in deltas).</summary>
+        public bool BraidOnRivers = true;
+        /// <summary>1.1.0-dev.16: chance per slot along a river line (one braid's length plus BraidSpacing) of a braid.</summary>
+        public double BraidRiverChance = 0.35;
+        /// <summary>1.1.0-dev.11: chance per slot along a delta reach (wet arms, the stem below the apex) of a braid; Braided deltas always try.</summary>
         public double BraidDeltaChance = 0.5;
-        /// <summary>1.1.0-dev.11: most braids per delta.</summary>
-        public int BraidMaxPerDelta = 2;
-        /// <summary>1.1.0-dev.11: also try the old braids on wide main stems in long, flat valleys (paused: they almost never fit). Off by default.</summary>
-        public bool BraidMainStem = false;
-        /// <summary>1.1.0-dev.11: steepest ground (blocks per block) along a delta reach and across its side-channel room; braids only on flat deltas.</summary>
-        public double BraidDeltaMaxSlope = 0.04;
+        /// <summary>1.1.0-dev.16: steepest estimated ground (blocks per block) along the reach and across the side channels' room.</summary>
+        public double BraidFlatSlope = 0.03;
+        /// <summary>1.1.0-dev.16: narrowest river (half-width, blocks) that braids on its own line outside deltas.</summary>
+        public double BraidMinRiverSize = 10;
+        /// <summary>1.1.0-dev.16: highest bank (blocks above the sea) next to a river braid's side channels; 0 = no limit.</summary>
+        public double BraidMaxRise = 6;
+        /// <summary>1.1.0-dev.16: share of the parent's flow the side channels of one braid take together (each width ~ sqrt(its share)).</summary>
+        public double BraidSideFlowShare = 0.45;
+        /// <summary>1.1.0-dev.16: sinuosity of a side channel's meander (1 = straight).</summary>
+        public double BraidSinuosity = 1.15;
+        /// <summary>1.1.0-dev.16: meander belt width over channel width (sets the wavelength).</summary>
+        public double BraidBeltRatio = 3.0;
+        /// <summary>1.1.0-dev.16: blocks of parent channel kept free between two braids on one line (there is no count cap).</summary>
+        public double BraidSpacing = 160;
+        /// <summary>1.1.0-dev.16: a Braided delta's braided stretch runs on up the stem past its apex by this share of its coast-to-apex length.</summary>
+        public double BraidedApexReach = 0.6;
+        /// <summary>1.1.0-dev.16: weight of the Braided delta type next to DeltaSmallShare, DeltaShallowShare and DeltaCarvingShare (BraidsEnabled only).</summary>
+        public double DeltaBraidedShare = 0.333;
         /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cobbles and boulders (RapidSurface). Off by default.</summary>
         public bool RapidsEnabled = false;
         /// <summary>Rapids tuning (version 13; defaults are the former built-in values): chance per eligible node.</summary>
@@ -275,7 +282,9 @@ namespace RiverFeatures.Rivers
         /// Keys of features removed from the mod: dropped from the file (not kept as unknown keys). The experimental
         /// flow-through lakes were removed after in-game testing: their links missed lakes by unpredictable distances.
         /// </summary>
-        public static readonly string[] RemovedKeys = { "FlowThroughLakes", "LakeLinkMaxLength", "LakeLinkMaxRise", "LakeLinkLandformWater", "LakeLinkSourceLakes", "LakeLinksPerRiver" };
+        public static readonly string[] RemovedKeys = { "FlowThroughLakes", "LakeLinkMaxLength", "LakeLinkMaxRise", "LakeLinkLandformWater", "LakeLinkSourceLakes", "LakeLinksPerRiver",
+            // 1.1.0-dev.16: the old braid planners and their caps (replaced by BraidNet).
+            "BraidKeepClear", "BraidMinWidthShare", "BraidMaxSlope", "BraidValleyFlatWidth", "BraidMinReach", "BraidMaxPerDelta", "BraidMainStem", "BraidDeltaMaxSlope" };
 
         public void Sanitize()
         {
@@ -331,14 +340,17 @@ namespace RiverFeatures.Rivers
             DryRiverChance = Clamp(DryRiverChance, 0, 1, 0.6);
             SourceLakeChance = double.IsNaN(SourceLakeChance) || SourceLakeChance < 0 ? -1 : Math.Min(1, SourceLakeChance);
             LakeRiverClearance = Clamp(LakeRiverClearance, 0, 96, 32);
-            BraidKeepClear = Clamp(BraidKeepClear, 0, 2000, 200);
-            BraidMinWidthShare = Clamp(BraidMinWidthShare, 0, 1, 0.6);
-            BraidMaxSlope = Clamp(BraidMaxSlope, 0, 1, 0.02);
-            BraidValleyFlatWidth = Clamp(BraidValleyFlatWidth, 0, 10, 2);
-            BraidMinReach = Clamp(BraidMinReach, 50, 3000, 300);
+            BraidRiverChance = Clamp(BraidRiverChance, 0, 1, 0.35);
             BraidDeltaChance = Clamp(BraidDeltaChance, 0, 1, 0.5);
-            BraidMaxPerDelta = Math.Clamp(BraidMaxPerDelta, 0, 9);
-            BraidDeltaMaxSlope = Clamp(BraidDeltaMaxSlope, 0, 1, 0.04);
+            BraidFlatSlope = Clamp(BraidFlatSlope, 0.001, 0.5, 0.03);
+            BraidMinRiverSize = Clamp(BraidMinRiverSize, 3, 64, 10);
+            BraidMaxRise = Clamp(BraidMaxRise, 0, 100, 6);
+            BraidSideFlowShare = Clamp(BraidSideFlowShare, 0.1, 0.8, 0.45);
+            BraidSinuosity = Clamp(BraidSinuosity, 1, 2, 1.15);
+            BraidBeltRatio = Clamp(BraidBeltRatio, 0, 10, 3);
+            BraidSpacing = Clamp(BraidSpacing, 0, 2000, 160);
+            BraidedApexReach = Clamp(BraidedApexReach, 0, 2, 0.6);
+            DeltaBraidedShare = Clamp(DeltaBraidedShare, 0, 1, 0.333);
             FanChance = Clamp(FanChance, 0, 1, 0.5);
             FanMinUpSlope = Clamp(FanMinUpSlope, 0, 2, 0.06);
             FanMaxDownSlope = Clamp(FanMaxDownSlope, 0, 1, 0.025);
@@ -366,18 +378,19 @@ namespace RiverFeatures.Rivers
 
         static double Clamp(double v, double lo, double hi, double def) => double.IsNaN(v) || double.IsInfinity(v) ? def : Math.Clamp(v, lo, hi);
 
-        /// <summary>Braid options with the tunable keys applied (the rest keep BraidOptions' defaults).</summary>
-        public BraidOptions Braids() => new BraidOptions
+        /// <summary>1.1.0-dev.16: braid options (BraidNet) with the tunable keys applied; <paramref name="chance"/> per slot. In deltas
+        /// side channels keep DeltaArmGap (at least 8) from the other arms, elsewhere BraidNetOptions' own clearance.</summary>
+        public BraidNetOptions BraidNet(double chance, bool delta = false)
         {
-            KeepClear = BraidKeepClear, MinWidthShare = BraidMinWidthShare, MaxSlope = BraidMaxSlope,
-            ValleyFlatWidth = BraidValleyFlatWidth, MinReach = BraidMinReach,
-        };
-
-        /// <summary>Delta braid options with the tunable keys applied (the arm gap follows DeltaArmGap).</summary>
-        public DeltaBraidOptions DeltaBraids() => new DeltaBraidOptions
-        {
-            Chance = BraidDeltaChance, MaxPerDelta = BraidMaxPerDelta, MaxSlope = BraidDeltaMaxSlope, Clearance = Math.Max(8, DeltaArmGap),
-        };
+            var o = new BraidNetOptions
+            {
+                Chance = chance, Spacing = BraidSpacing, MaxSlope = BraidFlatSlope,
+                SideFlowMin = Math.Max(0.1, BraidSideFlowShare - 0.15), SideFlowMax = Math.Min(0.8, BraidSideFlowShare + 0.15),
+                Sinuosity = BraidSinuosity, BeltRatio = BraidBeltRatio,
+            };
+            if (delta) o.Clearance = Math.Max(8, DeltaArmGap);
+            return o;
+        }
 
         /// <summary>Fan options with the tunable keys applied (the rest keep FanOptions' defaults).</summary>
         public FanOptions Fans() => new FanOptions
@@ -397,6 +410,20 @@ namespace RiverFeatures.Rivers
             return (s / sum, h / sum, c / sum);
         }
 
+        /// <summary>
+        /// 1.1.0-dev.16: the delta type split with the Braided type: DeltaBraidedShare is a fourth weight beside the three
+        /// (normalised together), and 0 while BraidsEnabled is off (the three keep DeltaTypeShares' split then). Pure.
+        /// </summary>
+        public (double small, double shallow, double carving, double braided) DeltaKindShares()
+        {
+            var (s, h, c) = DeltaTypeShares();
+            double raw = Math.Max(0, DeltaSmallShare) + Math.Max(0, DeltaShallowShare) + Math.Max(0, DeltaCarvingShare);
+            if (!(raw > 0) || double.IsInfinity(raw)) raw = 1;
+            double b = BraidsEnabled ? Math.Max(0, DeltaBraidedShare) : 0;
+            double bs = b / (raw + b), rest = 1 - bs;
+            return (s * rest, h * rest, c * rest, bs);
+        }
+
         /// <summary>Rapid options with the tunable keys applied (the rest keep RapidOptions' defaults).</summary>
         public RapidOptions Rapids() => new RapidOptions
         {
@@ -408,7 +435,7 @@ namespace RiverFeatures.Rivers
         {
             Chance = DeltaChance, MinRiverSize = DeltaMinRiverSize, MinBranches = DeltaMinBranches, MaxBranches = DeltaMaxBranches,
             SpreadDegrees = DeltaSpreadDegrees, MinLength = DeltaMinLength, MaxLength = DeltaMaxLength, WidthShare = DeltaWidthShare,
-            MinBranchSize = TributaryMinSize, SmallShare = DeltaTypeShares().small, ShallowShare = DeltaTypeShares().shallow,
+            MinBranchSize = TributaryMinSize, SmallShare = DeltaKindShares().small, ShallowShare = DeltaKindShares().shallow, BraidedShare = DeltaKindShares().braided,
             ArmGap = DeltaArmGap,
         };
 

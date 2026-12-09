@@ -169,9 +169,10 @@ namespace RiverFeatures
         public string DeltaSplitText()
         {
             double W(string n) => Row(SettingsFile.Rivers, n)?.Value is double d ? d : 0;
-            var c = new HierarchyConfig { DeltaSmallShare = W(nameof(HierarchyConfig.DeltaSmallShare)), DeltaShallowShare = W(nameof(HierarchyConfig.DeltaShallowShare)), DeltaCarvingShare = W(nameof(HierarchyConfig.DeltaCarvingShare)) };
-            var (s, h, k) = c.DeltaTypeShares();
-            return "Delta type split with these weights: small " + Pct(s) + ", shallow " + Pct(h) + ", carving " + Pct(k) + ".";
+            var c = new HierarchyConfig { DeltaSmallShare = W(nameof(HierarchyConfig.DeltaSmallShare)), DeltaShallowShare = W(nameof(HierarchyConfig.DeltaShallowShare)), DeltaCarvingShare = W(nameof(HierarchyConfig.DeltaCarvingShare)),
+                DeltaBraidedShare = W(nameof(HierarchyConfig.DeltaBraidedShare)), BraidsEnabled = Row(SettingsFile.Rivers, nameof(HierarchyConfig.BraidsEnabled))?.Value is bool b && b };
+            var (s, h, k, br) = c.DeltaKindShares();
+            return "Delta type split with these weights: small " + Pct(s) + ", shallow " + Pct(h) + ", carving " + Pct(k) + (c.BraidsEnabled ? ", braided " + Pct(br) : "") + ".";
         }
 
         static string Pct(double v) => Math.Round(v * 100).ToString(CultureInfo.InvariantCulture) + "%";

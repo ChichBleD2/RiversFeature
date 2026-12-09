@@ -27,6 +27,21 @@ namespace RiverFeatures
             return ch;
         }
 
+        /// <summary>1.1.0-dev.16: one channel whose half-width varies along it (one value per point; a segment takes the wider end).</summary>
+        public int AddChannel(IReadOnlyList<(double x, double z)> pts, IReadOnlyList<double> halves)
+        {
+            int ch = Channels++;
+            for (int k = 0; k + 1 < pts.Count; k++)
+            {
+                var (ax, az) = pts[k]; var (bx, bz) = pts[k + 1];
+                double half = Math.Max(halves[Math.Min(k, halves.Count - 1)], halves[Math.Min(k + 1, halves.Count - 1)]);
+                Segments.Add((ch, ax, az, bx, bz, half));
+                MinX = Math.Min(MinX, Math.Min(ax, bx) - half - 2); MaxX = Math.Max(MaxX, Math.Max(ax, bx) + half + 2);
+                MinZ = Math.Min(MinZ, Math.Min(az, bz) - half - 2); MaxZ = Math.Max(MaxZ, Math.Max(az, bz) + half + 2);
+            }
+            return ch;
+        }
+
         /// <summary>
         /// Whether (x, z) lies on land BETWEEN two channels of this braid: the two nearest distinct channels are on opposite sides
         /// of it (directions to their nearest centre-line points at more than about 100 degrees apart) and it is outside both.

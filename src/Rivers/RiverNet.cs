@@ -47,8 +47,8 @@ namespace RiverFeatures.Rivers
         public List<int>[] Children;
     }
 
-    /// <summary>Delta type (flight test 9): a simple mouth with a small delta, a carving delta, or a slow, shallow, flat delta.</summary>
-    public enum DeltaKind { Small, Carving, Shallow }
+    /// <summary>Delta shapes. Braided (1.1.0-dev.16): wide, shallow channels split into braids with bars, its apex further upstream; Carving: deep incised arms.</summary>
+    public enum DeltaKind { Small, Carving, Shallow, Braided }
 
     /// <summary>A delta distributary to add, fork to sea: Start = downstream (seaward) end, End = the fork.</summary>
     public readonly record struct Channel(P2 Start, P2 End, float Size, DeltaKind Kind = DeltaKind.Carving, float Speed = 1f);
@@ -296,7 +296,7 @@ namespace RiverFeatures.Rivers
             for (int i = mouth, k = 0; i >= 0 && k < 12; i = h.MainChild[i], k++) path.Add(nodes[i].End);
             // Delta type: small (short channels from an apex just inland), carving (the full delta) or shallow (long, wide, slow).
             var kind = RollKind(o, rnd(4));
-            double lenMul = kind == DeltaKind.Small ? 0.4 : kind == DeltaKind.Shallow ? 1.3 : 1.0;
+            double lenMul = kind == DeltaKind.Small ? 0.4 : kind == DeltaKind.Shallow ? 1.3 : kind == DeltaKind.Braided ? BraidedApexFactor : 1.0;
             double apexDist = (o.MinLength + rnd(3) * (o.MaxLength - o.MinLength)) * lenMul * scale;
             P2? coast = null, apex = null;
             double walked = 0, sinceCoast = 0;
@@ -330,14 +330,15 @@ namespace RiverFeatures.Rivers
             int tail = rnd(8) < 0.25 ? 1 + (int)(rnd(7) * 3) : 0;
             int k2 = kind == DeltaKind.Small ? 2 + (scale >= 1.6 ? 1 : 0) + (rnd(8) < 0.3 ? 1 : 0)
                 : kind == DeltaKind.Shallow ? Math.Clamp(1 + (int)Math.Floor(Math.Pow(rnd(2), 1.25) * 6 * (0.6 + 0.8 * branching) * Math.Sqrt(scale)), 1, 8)
+                : kind == DeltaKind.Braided ? Math.Clamp(o.MinBranches + (int)(rnd(2) * (o.MaxBranches - o.MinBranches + 1)) + extra, 2, 6)
                 : Math.Clamp(o.MinBranches + (int)(rnd(2) * (o.MaxBranches - o.MinBranches + 1)) + extra + tail, 2, 8);
             rolled = k2;
             bool flip = k2 == 1 && rnd(9) < 0.5;   // a lone distributary leaves on either side
-            double spread = o.SpreadDegrees * (kind == DeltaKind.Small ? 0.55 : kind == DeltaKind.Shallow ? 1.25 : 1.0) * Math.Clamp(0.7 + 0.3 * scale, 0.7, 1.3);
+            double spread = o.SpreadDegrees * (kind == DeltaKind.Small ? 0.55 : kind == DeltaKind.Shallow ? 1.25 : kind == DeltaKind.Braided ? 1.1 : 1.0) * Math.Clamp(0.7 + 0.3 * scale, 0.7, 1.3);
             // Flight test 16b: shallow channels were 1.2 x the width share, a 1-block-deep body about 50 blocks wide along every
             // finger (too broad and flat); now 0.6 x, so the deep groove in its middle reads as the channel.
-            float size = Math.Max(o.MinBranchSize, m.StartSize * o.WidthShare * (kind == DeltaKind.Small ? 0.7f : kind == DeltaKind.Shallow ? 0.6f : 1f) * (float)Math.Sqrt(scale));
-            float speed = kind == DeltaKind.Shallow ? 0.3f : 1f;
+            float size = Math.Max(o.MinBranchSize, m.StartSize * o.WidthShare * (kind == DeltaKind.Small ? 0.7f : kind == DeltaKind.Shallow ? 0.6f : kind == DeltaKind.Braided ? 1.2f : 1f) * (float)Math.Sqrt(scale));
+            float speed = kind == DeltaKind.Shallow ? 0.3f : kind == DeltaKind.Braided ? 0.6f : 1f;
             // 1.1 delta arms: the main stem kept its full width past the apex and the distributaries left it 12..30 degrees
             // apart, so they ran beside it, nearly parallel, for most of their way to the sea (one wide river with thin
             // channels hugging it). Now the delta is a set of arms: the stem past the apex narrows to about one arm's width
@@ -400,7 +401,14 @@ namespace RiverFeatures.Rivers
         }
 
         /// <summary>The delta type for the roll <paramref name="u"/> (0..1): SmallShare small, then ShallowShare shallow, else carving. Pure.</summary>
-        public static DeltaKind RollKind(DeltaOptions o, double u) => u < o.SmallShare ? DeltaKind.Small : u < o.SmallShare + o.ShallowShare ? DeltaKind.Shallow : DeltaKind.Carving;
+        public static DeltaKind RollKind(DeltaOptions o, double u) => u < o.SmallShare ? DeltaKind.Small : u < o.SmallShare + o.ShallowShare ? DeltaKind.Shallow
+            : u < o.SmallShare + o.ShallowShare + o.BraidedShare ? DeltaKind.Braided : DeltaKind.Carving;
+
+        /// <summary>
+        /// 1.1.0-dev.16: a braided delta's apex lies this many times further up the river than a carving one's, so its
+        /// bifurcation zone (where the braids start) begins higher upstream.
+        /// </summary>
+        public const double BraidedApexFactor = 1.6;
 
         /// <summary>1.1.0-dev.12: arm widths tried in turn (x the rolled width) until at least one arm fits.</summary>
         public static readonly double[] ArmWidthSteps = { 1.0, 0.75, 0.55, 0.4 };
@@ -1050,6 +1058,8 @@ namespace RiverFeatures.Rivers
         public float WidthShare = 0.5f, MinBranchSize = 8;
         /// <summary>Shares of the small and the shallow delta types (the rest carve); 0 / 0 = every delta carves.</summary>
         public double SmallShare = 0, ShallowShare = 0;
+        /// <summary>1.1.0-dev.16: share of braided deltas (rolled after small and shallow; the rest carve).</summary>
+        public double BraidedShare = 0;
         /// <summary>1.1 delta arms: least land (blocks) between neighbouring arms and between an arm and the main stem.</summary>
         public double ArmGap = 16;
     }
