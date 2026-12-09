@@ -163,13 +163,26 @@ namespace RiverFeatures
         public static string JoinList(string[] a) => a == null ? "" : string.Join(", ", a);
         public static string[] SplitList(string s) => (s ?? "").Split(',').Select(x => x.Trim()).Where(x => x.Length > 0).ToArray();
 
+        public const string DeltaGroup = "Deltas and river mouths";
+
+        /// <summary>The delta type split the edited weights give, as the planner uses it (HierarchyConfig.DeltaTypeShares), e.g. "small 33%, shallow 33%, carving 33%".</summary>
+        public string DeltaSplitText()
+        {
+            double W(string n) => Row(SettingsFile.Rivers, n)?.Value is double d ? d : 0;
+            var c = new HierarchyConfig { DeltaSmallShare = W(nameof(HierarchyConfig.DeltaSmallShare)), DeltaShallowShare = W(nameof(HierarchyConfig.DeltaShallowShare)), DeltaCarvingShare = W(nameof(HierarchyConfig.DeltaCarvingShare)) };
+            var (s, h, k) = c.DeltaTypeShares();
+            return "Delta type split with these weights: small " + Pct(s) + ", shallow " + Pct(h) + ", carving " + Pct(k) + ".";
+        }
+
+        static string Pct(double v) => Math.Round(v * 100).ToString(CultureInfo.InvariantCulture) + "%";
+
         /// <summary>Section of a rivers-file key on the page (by name, so new keys of a known family land in the right place).</summary>
         public static string RiversGroup(string name)
         {
             if (name == "Enabled" || name.StartsWith("MaxRiver") || name == "MaxNodesPerRiver") return "River network";
             if (name.StartsWith("Tributary") || name == "BranchMinSpacing") return "Tributaries";
             if (name.Contains("SourceLake") || name == "LakeRiverClearance") return "Source lakes";
-            if (name.StartsWith("Delta") || name.StartsWith("ShallowDelta") || name.StartsWith("Mouth") || name == "ClimateInfluence") return "Deltas and river mouths";
+            if (name.StartsWith("Delta") || name.StartsWith("ShallowDelta") || name.StartsWith("Mouth") || name == "ClimateInfluence") return DeltaGroup;
             if (name.StartsWith("Oxbow") || name.StartsWith("Trace") || name == "DryOxbowShare") return "Oxbows and traces";
             if (name.StartsWith("Dry")) return "Dry rivers";
             if (name.StartsWith("Headwater") || name == "TerrainNoiseShare") return "Headwaters and terrain estimate";

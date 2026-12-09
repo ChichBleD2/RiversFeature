@@ -1309,7 +1309,7 @@ namespace RiverFeatures.Rivers
                 var all = rv.Read(nodes);
                 var keep = new List<P2>();
                 for (int k = firstAdded; k < all.Count; k++) { keep.Add(all[k].Start); keep.Add(all[k].End); }
-                var o = new RapidOptions();
+                var o = cfg.Rapids();
                 double SlopeOf(int i)
                 {
                     var n = net[i];

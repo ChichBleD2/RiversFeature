@@ -2,9 +2,8 @@
 
 ## 1.1.0 (unreleased)
 
-Version 1.1.0-dev.12 fixes delta terrain: pits inside deltas, arms cutting across the delta, and small and shallow deltas
-that were almost never kept. It also explains in the log and in `/rffind` why no braids were found. The file format
-version stays 12.
+Version 1.1.0-dev.13 is a test build that combines the 1.1.0-dev.12 delta terrain fixes and the 1.1.0-dev.12 ConfigLib
+fixes (built on separate branches). The file format version is now 13.
 
 ### Fixed
 - Deep pits inside deltas. Rivers carves a column as deep as the deepest node over it, so a tributary, a trace pocket or
@@ -17,6 +16,9 @@ version stays 12.
 - Small and shallow deltas were almost never kept on wide river mouths (in testing every kept delta was a carving one,
   0/49/0). When no arm fits at the rolled width, the arms are tried again at 0.75, 0.55 and 0.4 of it (never below
   `TributaryMinSize`), which needs smaller angles; the delta is only dropped when none fits.
+- ConfigLib page: hovering a setting with a long description (for example `MaxRiverLengthBlocks`) could send a fullscreen
+  game to the tray. The single-line tooltip ran past the game window, so ImGui opened it as a separate window. Tooltips
+  now wrap and stay inside the game window, and page messages are shown as plain text.
 
 ### Changed
 - The shutdown log now always has a delta braid line. With `BraidsEnabled` false (the default) it says that braids are
@@ -24,6 +26,14 @@ version stays 12.
 - `/rffind braid` with no hits says whether braids are off or on, and what to check.
 - New shutdown log line: deltas by type rolled and kept (small, carving, shallow), deltas kept only with narrower arms,
   nodes given a delta depth clamp, and arm meanders straightened because they headed across the delta.
+
+### Added
+- `DeltaCarvingShare` (0.333): the delta type split is now three weights, small / shallow / carving (0.334 / 0.333 /
+  0.333), normalised so they need not add up to 1. Older files get carving = 1 - small - shallow, so their split stays
+  the same. The ConfigLib page shows the resulting split in percent.
+- Rapids tuning keys (defaults are the former built-in values): `RapidChance` (0.35), `RapidMinSlope` (0.08),
+  `RapidMaxSlope` (1), `RapidMinRiverSize` (6), `RapidMaxPerRiver` (3), `RapidKeepClear` (150).
+
 Version 1.1.0-dev.11 un-pauses braids and moves them into deltas. Version 1.1.0-dev.10 was a test build that combined the
 delta arms rework and the sandy and rocky river character (both first built as 1.1.0-dev.9 on separate branches). The file
 format version stays 12.
