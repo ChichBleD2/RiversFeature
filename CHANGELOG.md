@@ -2,8 +2,14 @@
 
 ## 1.1.0 (unreleased)
 
-Version 1.1.0-dev.20 keeps delta arms off other rivers; 1.1.0-dev.19 fixed the Watersheds map lookup; 1.1.0-dev.18 reworked the Braided delta geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version stays 14. See
+Version 1.1.0-dev.21 consolidates all development lines; 1.1.0-dev.20 kept delta arms off other rivers; 1.1.0-dev.19 fixed the Watersheds map lookup; 1.1.0-dev.18 reworked the Braided delta geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version stays 14. See
 `docs/DELTA_AUDIT.md`.
+
+### Changed (1.1.0-dev.21: consolidation)
+
+- All development lines are consolidated on one branch, `integration/1.1-consolidated`, in the folder
+  `RiversFeature`. The code is the same as 1.1.0-dev.20, plus `docs/CONQUEST_COMPAT.md` (the Conquest Landform
+  Overhaul lake-setting audit). See `docs/CONSOLIDATION.md`.
 
 ### Fixed (1.1.0-dev.20: delta arms crossing other rivers)
 
