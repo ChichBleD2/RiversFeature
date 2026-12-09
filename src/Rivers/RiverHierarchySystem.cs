@@ -63,7 +63,7 @@ namespace RiverFeatures.Rivers
             statTrimmed = statSlowed = statDeltaNoOcean = statMouthColumns = statDryNodes = statDryOxbows = statDeltaSmall = statDeltaShallow = statDeltaCarving = 0;
             statLakeFits = statLakeVaried = statLakeShrunk = statLakePond = statLakeDropped = 0;
             statLakes = statLakeMissed = statLakeShapes0 = statLakeShapes1 = statLakeShapes2 = statLakeShapes3 = statLakeShapes4 = 0;
-            statDeltaRolledSmall = statDeltaRolledCarving = statDeltaRolledShallow = statDeltaNarrowArms = statDeltaClamped = 0; RiverNet.NarrowArmDeltas = RiverNet.TransverseRejected = 0;
+            statDeltaRolledSmall = statDeltaRolledCarving = statDeltaRolledShallow = statDeltaNarrowArms = statDeltaClamped = statDeltaSeaCapped = 0; RiverNet.NarrowArmDeltas = RiverNet.TransverseRejected = 0;
             statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = statDeltaStemNarrowed = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
             statRapids = 0; rapidsOff = false;
@@ -193,7 +193,7 @@ namespace RiverFeatures.Rivers
                     + "; delta reaches by outcome: " + deltaBraidStats + "."));
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.12 deltas by type rolled -> kept small "
                 + statDeltaRolledSmall + " -> " + statDeltaSmall + ", carving " + statDeltaRolledCarving + " -> " + statDeltaCarving + ", shallow " + statDeltaRolledShallow + " -> " + statDeltaShallow
-                + "; with narrower arms (before the region check) " + RiverNet.NarrowArmDeltas + "; depth-clamped nodes inside delta footprints " + statDeltaClamped
+                + "; with narrower arms (before the region check) " + RiverNet.NarrowArmDeltas + "; depth-clamped nodes inside delta footprints " + statDeltaClamped + "; deltas whose stem runs on past the sea reach (" + cfg.DeltaMaxSeaReach + " blocks, capped there) " + statDeltaSeaCapped
                 + "; arm meanders straightened for heading across the delta " + RiverNet.TransverseRejected + "."));
             if (cfg.BraidsEnabled && cfg.BraidMainStem)
                 api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 braided reaches (experimental) this session: "
@@ -640,7 +640,7 @@ namespace RiverFeatures.Rivers
                 }
 
                 // Features this postfix adds to the river (delta channels, oxbows, traces), Rivers-local: later ones keep clear of them.
-                var deltaClamps = new List<DryChannels.DepthClamp>();
+                var deltaClamps = new List<(DryChannels.DepthClamp clamp, bool ownOnly)>();
                 int firstAdded = nodes.Count;   // nodes from here on are River Features' own (marked at the end)
                 var extras = new List<LakeShapes.Obstacle>();
 
@@ -682,7 +682,7 @@ namespace RiverFeatures.Rivers
                     var channels = RiverNet.CoastDelta(net, h, i, riversMax, cfg.Delta(),
                         q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold,
                         pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise),
-                        salt => RiverNet.Hash01(seed, mx, mz, 100 + salt), out P2 deltaApex, out int rolledCh, out float stemSize, 24, traits.Scale, traits.Branching);
+                        salt => RiverNet.Hash01(seed, mx, mz, 100 + salt), out P2 deltaApex, out int rolledCh, out float stemSize, RiverNet.ArmOvershoot(cfg.DeltaMaxSeaReach), traits.Scale, traits.Branching);
                     if (rolledCh > 0)
                     {
                         var rk = RiverNet.RollKind(cfg.Delta(), RiverNet.Hash01(seed, mx, mz, 100 + 4));   // the same roll CoastDelta made
@@ -799,6 +799,14 @@ namespace RiverFeatures.Rivers
                             model, gt, origin, riversMax, loaded, p => Inside(p) && InsideBy(p, regionSize, 64 + margin), pieces, mx, mz);
                     }
                     CountOnce(ref dk == DeltaKind.Small ? ref statDeltaSmall : ref dk == DeltaKind.Shallow ? ref statDeltaShallow : ref statDeltaCarving);
+                    // 1.1.0-dev.14: the delta's reach into the sea. The stem's part past the coast (Rivers starts a river out at sea,
+                    // up to 2000 blocks out) counts for the delta only up to DeltaMaxSeaReach; past it a sea clamp holds every
+                    // channel to a cut ending at sea level, tapering in over SeaTaper blocks before it.
+                    double seaReach = cfg.DeltaMaxSeaReach;
+                    var cstD = RiverNet.FindCoast(net, h, i, q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold);
+                    var seaPath = cstD != null ? RiverNet.SeaPath(net, h, i, cstD.Value.Coast) : new List<P2>();
+                    P2 coastPt = seaPath.Count > 0 ? seaPath[0] : m.Start;
+                    P2 seaEnd = seaPath.Count > 0 ? RiverNet.PointAlong(seaPath, seaReach) : m.Start;
                     var look = traits.Look;
                     CountOnce(ref statDeltaLooks[(int)look]);
                     {
@@ -808,7 +816,8 @@ namespace RiverFeatures.Rivers
                         // apex to the mouth.
                         var zone = new DeltaZone { Traits = traits, Salt = (long)(RiverNet.Hash01(seed, mx, mz, 777) * long.MaxValue) };
                         foreach (var pc in pieces) zone.AddSegment(origin.X + pc.a.X, origin.Z + pc.a.Z, origin.X + pc.b.X, origin.Z + pc.b.Z, pc.size);
-                        zone.AddSegment(origin.X + ap.X, origin.Z + ap.Z, origin.X + m.Start.X, origin.Z + m.Start.Z, m.StartSize);
+                        zone.AddSegment(origin.X + ap.X, origin.Z + ap.Z, origin.X + coastPt.X, origin.Z + coastPt.Z, m.StartSize);
+                        zone.AddSegment(origin.X + coastPt.X, origin.Z + coastPt.Z, origin.X + seaEnd.X, origin.Z + seaEnd.Z, m.StartSize);
                         DeltaZones.Add(origin.X + ap.X, origin.Z + ap.Z, zone);
                         foreach (var pc in pieces) extras.Add(new LakeShapes.Obstacle(pc.a, pc.b, pc.size, pc.size));
                     }
@@ -820,8 +829,20 @@ namespace RiverFeatures.Rivers
                         var dc = new DryChannels.DepthClamp { MaxSize = Math.Max(m.StartSize, channels.Max(c => c.Size)) };
                         if (dk == DeltaKind.Shallow) dc.Bank = ShallowBankCap(loaded, maxPlain) + GrooveBankFor(maxExtra);
                         foreach (var pc in pieces) dc.Add(pc.a.X, pc.a.Z, pc.b.X, pc.b.Z, pc.size);
-                        dc.Add(deltaApex.X, deltaApex.Z, m.Start.X, m.Start.Z, m.StartSize);
-                        deltaClamps.Add(dc);
+                        dc.Add(deltaApex.X, deltaApex.Z, coastPt.X, coastPt.Z, m.StartSize);
+                        dc.Add(coastPt.X, coastPt.Z, seaEnd.X, seaEnd.Z, m.StartSize);
+                        deltaClamps.Add((dc, false));
+                        // The sea clamp: capsules along the stem from the sea reach outward (their round ends start the cap at the
+                        // reach itself). Beside Rivers Extended only on River Features' own nodes: its estuary owns the river's mouth.
+                        var off = seaPath.Count > 0 ? RiverNet.PathFrom(seaPath, seaReach + m.StartSize + DryChannels.DepthClamp.Pad) : new List<P2>();
+                        if (off.Count >= 2)
+                        {
+                            if (double.IsNaN(mouthBankMax)) mouthBankMax = MouthBankCap(loaded);
+                            var sc = new DryChannels.DepthClamp { Bank = mouthBankMax, Ramp = RiverNet.SeaTaper(seaReach) };
+                            for (int k = 0; k + 1 < off.Count; k++) sc.Add(off[k].X, off[k].Z, off[k + 1].X, off[k + 1].Z, m.StartSize);
+                            deltaClamps.Add((sc, rextActive));
+                            CountOnce(ref statDeltaSeaCapped);
+                        }
                     }
                     CountOnce(ref statDeltas);
                     CountOnce(ref statDeltaChannels, channels.Count);
@@ -957,8 +978,8 @@ namespace RiverFeatures.Rivers
                         var n = all[k];
                         double w = Math.Max(n.StartSize, n.EndSize);
                         bool any = false;
-                        foreach (var dc in deltaClamps)
-                            if (dc.Near(n.Start.X, n.Start.Z, n.End.X, n.End.Z, w)) { DryChannels.AddClamp(nodes[k], dc); any = true; }
+                        foreach (var (dc, ownOnly) in deltaClamps)
+                            if ((!ownOnly || k >= firstAdded) && dc.Near(n.Start.X, n.Start.Z, n.End.X, n.End.Z, w)) { DryChannels.AddClamp(nodes[k], dc); any = true; }
                         if (any) CountOnce(ref statDeltaClamped);
                     }
                 }
@@ -1454,7 +1475,7 @@ namespace RiverFeatures.Rivers
 
         static bool InsideBy(P2 p, int regionSize, double margin) => p.X > margin && p.Z > margin && p.X < regionSize - margin && p.Z < regionSize - margin;
 
-        static long statDeltaRolledSmall, statDeltaRolledCarving, statDeltaRolledShallow, statDeltaNarrowArms, statDeltaClamped;
+        static long statDeltaRolledSmall, statDeltaRolledCarving, statDeltaRolledShallow, statDeltaNarrowArms, statDeltaClamped, statDeltaSeaCapped;
         static long statDeltaRolled, statDeltaPlaced, statBranchTrimmed, statOxbowsMoved, statOxbowsNoSpot, statDeltaDryChannels, statDeltaStemNarrowed, statTraceChannel, statTraceBackwater, statTracePocket;
         static readonly long[] statDeltaLooks = new long[6];
 

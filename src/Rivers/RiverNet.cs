@@ -504,6 +504,69 @@ namespace RiverFeatures.Rivers
             return true;
         }
 
+        /// <summary>
+        /// 1.1.0-dev.14: the main stem from <paramref name="coast"/> out to the mouth node's Start (Rivers starts a river out at
+        /// sea), in that order (seaward). Empty when the coast is not on the stem's first 12 nodes. Pure.
+        /// </summary>
+        public static List<P2> SeaPath(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth, P2 coast)
+        {
+            var result = new List<P2>();
+            var line = StemLine(nodes, h, mouth);   // mouth Start first, then upstream
+            int best = -1; double bestD = double.MaxValue;
+            for (int k = 0; k + 1 < line.Count; k++)
+            {
+                double d = DistToSegment(coast, line[k], line[k + 1]);
+                if (d < bestD - 1e-9) { bestD = d; best = k; }
+            }
+            if (best < 0 || bestD > 1) return result;
+            result.Add(coast);
+            for (int k = best; k >= 0; k--) if ((line[k] - result[result.Count - 1]).Length > 1e-6) result.Add(line[k]);
+            return result;
+        }
+
+        /// <summary>Length of a polyline. Pure.</summary>
+        public static double PathLength(IReadOnlyList<P2> path)
+        {
+            double s = 0;
+            for (int k = 0; k + 1 < path.Count; k++) s += (path[k + 1] - path[k]).Length;
+            return s;
+        }
+
+        /// <summary>The point <paramref name="arc"/> blocks along a polyline (clamped to its ends). Pure.</summary>
+        public static P2 PointAlong(IReadOnlyList<P2> path, double arc)
+        {
+            if (path.Count == 0) return default;
+            double s = 0;
+            for (int k = 0; k + 1 < path.Count; k++)
+            {
+                double len = (path[k + 1] - path[k]).Length;
+                if (arc <= s + len && len > 1e-9) return path[k] + (path[k + 1] - path[k]) * (Math.Max(0, arc - s) / len);
+                s += len;
+            }
+            return path[path.Count - 1];
+        }
+
+        /// <summary>The part of a polyline from <paramref name="arc"/> blocks along it to its end (empty when it is shorter). Pure.</summary>
+        public static List<P2> PathFrom(IReadOnlyList<P2> path, double arc)
+        {
+            var result = new List<P2>();
+            if (path.Count < 2 || arc >= PathLength(path)) return result;
+            result.Add(PointAlong(path, arc));
+            double s = 0;
+            for (int k = 0; k + 1 < path.Count; k++)
+            {
+                s += (path[k + 1] - path[k]).Length;
+                if (s > arc + 1e-9) result.Add(path[k + 1]);
+            }
+            return result;
+        }
+
+        /// <summary>1.1.0-dev.14: how far past the first sea sample a delta arm runs on (24 blocks, never past the sea reach). Pure.</summary>
+        public static double ArmOvershoot(double maxSeaReach) => Math.Clamp(maxSeaReach, 8, 24);
+
+        /// <summary>1.1.0-dev.14: length (blocks) over which delta channels taper out before the sea reach (32, at most the reach). Pure.</summary>
+        public static double SeaTaper(double maxSeaReach) => Math.Clamp(maxSeaReach, 8, 32);
+
         /// <summary>The main stem as a polyline from the mouth's Start upstream (at most 12 nodes). Pure.</summary>
         public static List<P2> StemLine(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth)
         {

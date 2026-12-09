@@ -2,6 +2,20 @@
 
 ## 1.1.0 (unreleased)
 
+Version 1.1.0-dev.14 stops deltas from reaching far out into the sea. The file format version stays 13.
+
+### Fixed
+- Deltas could carve far out into open water. Rivers starts a river out at sea (up to 2000 blocks past the coast), and
+  shallow deltas held that whole offshore stretch to their shallow cap with a groove, cutting a long channel across the
+  shelf; the delta's bank zone and depth clamp also ran all the way out. A delta now reaches at most `DeltaMaxSeaReach`
+  blocks (default 48) past the coast: past it every channel near the delta is held to a cut that ends at sea level,
+  tapering in over the last 32 blocks, and arm ends stop within it (24 blocks past the first sea sample, less for a
+  shorter reach). With Rivers Extended this applies to River Features' own channels only, since its estuary owns the
+  river's mouth.
+
+### Added
+- Config key `DeltaMaxSeaReach` (48, 8..400 blocks), also on the Config lib page. The shutdown log counts the deltas
+  whose stem ran on past it.
 Version 1.1.0-dev.13 is a test build that combines the 1.1.0-dev.12 delta terrain fixes and the 1.1.0-dev.12 ConfigLib
 fixes (built on separate branches). The file format version is now 13.
 

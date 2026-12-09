@@ -108,6 +108,13 @@ namespace RiverFeatures.Rivers
         public double DeltaMaxRise = 6;
         /// <summary>1.1: least land (blocks) between neighbouring delta arms, and between an arm and the main stem; arms leave the apex at angles wide enough for it.</summary>
         public double DeltaArmGap = 16;
+        /// <summary>
+        /// 1.1.0-dev.14: how far (blocks) a delta may carve past the coast, measured from where the main stem and each arm
+        /// reach the sea. Arm ends stop within it, and every channel of the delta (and, without Rivers Extended, the river's
+        /// own offshore mouth) tapers out over the last 32 blocks to a cut that ends at sea level: nothing is carved further
+        /// out into the open water.
+        /// </summary>
+        public double DeltaMaxSeaReach = 48;
         /// <summary>Flight test 9: delta types. Small = a simple mouth with a short two-channel delta; Shallow = a long, wide, slow delta whose channels (and the river's last stretch) are at most ShallowDeltaDepth deep with gentle banks; the rest carve the full delta.</summary>
         public double DeltaSmallShare = 0.334; // flight test 11: a third each (small, shallow, carving)
         public double DeltaShallowShare = 0.333;
@@ -297,6 +304,7 @@ namespace RiverFeatures.Rivers
             TerrainNoiseShare = Clamp(TerrainNoiseShare, 0, 1, 1);
             DeltaMaxRise = Clamp(DeltaMaxRise, 0, 200, 6);
             DeltaArmGap = Clamp(DeltaArmGap, 0, 64, 16);
+            DeltaMaxSeaReach = Clamp(DeltaMaxSeaReach, 8, 400, 48);
             DeltaSmallShare = Clamp(DeltaSmallShare, 0, 1, 0.334);
             DeltaShallowShare = Clamp(DeltaShallowShare, 0, 1, 0.333);
             DeltaCarvingShare = Clamp(DeltaCarvingShare, 0, 1, 0.333);
