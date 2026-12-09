@@ -19,6 +19,10 @@ namespace RiverFeatures.Rivers
     {
         public bool Ok { get; private set; }
         public string Missing { get; private set; }
+        /// <summary>1.1.0-dev.19: true when the bind failed because a map layer was not there (yet); see WorldMaps.RetryBind.</summary>
+        public bool MapsMissing { get; private set; }
+        /// <summary>1.1.0-dev.19: the map layers used and where each came from (the game or Watersheds).</summary>
+        public WorldMaps.Set Maps { get; private set; }
         /// <summary>Landforms in the game's list (vanilla and modded) and those whose terrain curve could not be read.</summary>
         public int LandformCount { get; private set; }
         public string[] UnreadableLandforms { get; private set; } = new string[0];
@@ -39,18 +43,23 @@ namespace RiverFeatures.Rivers
             var g = new GameTerrain();
             try
             {
-                var maps = api.ModLoader.GetModSystem<GenMaps>();
-                g.landformsGen = maps?.landformsGen;
-                if (g.landformsGen == null || maps.noiseSizeLandform <= 0) { g.Missing = "GenMaps.landformsGen"; return g; }
-                g.cellBlocks = api.WorldManager.RegionSize / (double)maps.noiseSizeLandform;
-                g.oceanGen = maps.oceanGen;
-                g.climateGen = maps.climateGen;
-                if (g.climateGen != null && maps.noiseSizeClimate > 0) g.climateCellBlocks = api.WorldManager.RegionSize / (double)maps.noiseSizeClimate;
-                if (g.oceanGen != null && maps.noiseSizeOcean > 0) g.oceanCellBlocks = api.WorldManager.RegionSize / (double)maps.noiseSizeOcean;
+                // 1.1.0-dev.19: each layer from the game's GenMaps when set there, else from Watersheds' replacement (WorldMaps).
+                var game = WorldMaps.Read(api.ModLoader.GetModSystem<GenMaps>(), "game");
+                object wsMaps = null;
+                try { wsMaps = api.ModLoader.GetModSystem(WorldMaps.WatershedsMapsType); } catch (Exception) { }
+                var maps = WorldMaps.Choose(game, WorldMaps.Read(wsMaps, "Watersheds"));
+                g.Maps = maps;
+                g.landformsGen = maps.Landforms.Gen as MapLayerBase;
+                if (g.landformsGen == null) { g.Missing = "GenMaps.landformsGen" + (wsMaps != null ? " (nor in Watersheds' maps)" : ""); g.MapsMissing = true; return g; }
+                g.cellBlocks = api.WorldManager.RegionSize / (double)maps.Landforms.Size;
+                g.oceanGen = maps.Ocean.Gen as MapLayerBase;
+                g.climateGen = maps.Climate.Gen as MapLayerBase;
+                if (g.climateGen != null) g.climateCellBlocks = api.WorldManager.RegionSize / (double)maps.Climate.Size;
+                if (g.oceanGen != null) g.oceanCellBlocks = api.WorldManager.RegionSize / (double)maps.Ocean.Size;
                 g.mapSizeY = api.WorldManager.MapSizeY;
                 g.seaLevel = TerraGenConfig.seaLevel;
                 var lf = NoiseLandforms.landforms;
-                if (lf?.LandFormsByIndex == null) { g.Missing = "NoiseLandforms.landforms"; return g; }
+                if (lf?.LandFormsByIndex == null) { g.Missing = "NoiseLandforms.landforms"; g.MapsMissing = true; return g; }
                 // Every landform the game loaded, including those added by landform mods (Plains and Valleys and the like): the
                 // list is read after all JSON patches are applied, so their curves are used as they are.
                 g.byIndex = lf.LandFormsByIndex.Select(v => v == null ? null : TerrainModel.KeyThresholds(v.TerrainYKeyPositions, v.TerrainYKeyThresholds, g.mapSizeY)).ToArray();

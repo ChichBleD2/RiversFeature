@@ -78,7 +78,7 @@ namespace RiverFeatures.Tests
             foreach (var a in o["worldConfigAttributes"]) codes.Add((string)a["code"]);
             foreach (var (code, _) in TerrainWatersConfig.WorldSettingCodes)
                 if (System.Array.IndexOf(TerrainWatersConfig.HiddenWorldSettings, code) < 0) Assert.Contains(code, codes);
-                else Assert.DoesNotContain(code, codes);   // 1.0.1: plain lakes deferred, their dropdown is hidden
+                else Assert.DoesNotContain(code, codes);   // 1.0.0: plain lakes deferred, their dropdown is hidden
             // Flight test 7: the game reads <mod>/assets/game/lang/worldconfig-en.json; every label and dropdown name needs a key.
             var lang = Newtonsoft.Json.Linq.JObject.Parse(System.IO.File.ReadAllText(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path), "assets", "game", "lang", "worldconfig-en.json")));
             foreach (var a in o["worldConfigAttributes"])

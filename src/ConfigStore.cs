@@ -196,6 +196,23 @@ namespace RiverFeatures
         }
 
         /// <summary>
+        /// Replaces the whole config (the in-game settings page saves every key at once) and writes the file, keeping the unknown
+        /// keys of the last file read. Returns false only for a null config. The caller applies the change to worldgen
+        /// (<see cref="ApplyLive"/>).
+        /// </summary>
+        public bool Replace(TerrainWatersConfig cfg, out string message)
+        {
+            message = null;
+            if (cfg == null) { message = "no settings given"; return false; }
+            // Same rules as loading the file: a config built elsewhere is sanitized once more, so nothing out of range is stored.
+            var notes = new System.Collections.Generic.List<string>();
+            Current = TerrainWatersConfig.Parse(TerrainWatersConfig.ToFileObject(cfg, null).ToString(), notes.Add);
+            if (notes.Count > 0) message = "clamped: " + string.Join("; ", notes);
+            if (!Save()) { message = (message == null ? "" : message + ". ") + "The file could not be written, so the change lasts only until the server restarts (see the server log)."; }
+            return true;
+        }
+
+        /// <summary>
         /// Sets one setting by name (case-insensitive) using the same parse and clamp rules as loading the file
         /// (<see cref="ConfigEdit.TrySet"/>). Saves only on success; the message names the value actually stored.
         /// The caller applies the change to worldgen (<see cref="ApplyLive"/>).

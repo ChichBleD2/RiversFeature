@@ -24,7 +24,7 @@ namespace RiverFeatures
         public static readonly Dictionary<string, Entry> Lakes = new Dictionary<string, Entry>
         {
             ["Enabled"] = new("true/false", "Master switch for the terrain pass (swamps, plain lakes, delta banks)."),
-            ["PlainLakes"] = new("true/false", "Plain (standalone) lakes. Deferred in 1.0.1: false = none; every Lake* key below then does nothing. Source lakes are in the rivers file."),
+            ["PlainLakes"] = new("true/false", "Plain (standalone) lakes. Deferred in 1.0.0: false = none; every Lake* key below then does nothing. Source lakes are in the rivers file."),
             ["SwampChance"] = new("0..1", "Share of the map the swamp noise covers (visible swamp is less: low, flat, rainy ground only). World setting Swamps overrides it."),
             ["SwampWaterCoverage"] = new("0.05..0.9", "Share of swamp ground that gets shallow water pockets."),
             ["SwampMinRain"] = new("0..1", "Least climate rainfall for a swamp."),
@@ -72,8 +72,13 @@ namespace RiverFeatures
             ["DeltaMaxLength"] = new("DeltaMinLength..2000 blocks", "Longest apex distance."),
             ["DeltaWidthShare"] = new("0.1..1", "Distributary width as a share of the mouth."),
             ["DeltaMaxRise"] = new("0..200 blocks", "Channels whose banks stand higher above the sea bend less, then are dropped."),
-            ["DeltaSmallShare"] = new("0..1", "Share of small deltas."),
-            ["DeltaShallowShare"] = new("0..1 - DeltaSmallShare", "Share of shallow deltas (the rest carve)."),
+            ["DeltaMaxSeaReach"] = new("8..400 blocks", "How far a delta may carve past the coast. Channels taper out before it; nothing is carved further into the sea."),
+            ["DeltaShoreDepth"] = new("0..30 blocks", "Water depth where deltas and river mouths treat the water as the sea (the shoreline). 30 = the old, far-offshore edge."),
+            ["DeltaArmGap"] = new("0..64 blocks", "Least land between neighbouring delta arms and between an arm and the main stem. Arms that cannot keep it are left out."),
+            ["DeltaSmallShare"] = new("0..1 (weight)", "Delta type split, weight of SMALL deltas (a simple mouth with a small delta). The three type weights (DeltaSmallShare, DeltaShallowShare, DeltaCarvingShare) are normalised: 0.334 / 0.333 / 0.333 is about a third each. Climate looks (sandy, marshy, overgrown, dry, intermittent, rocky) are chosen separately, for every type."),
+            ["DeltaShallowShare"] = new("0..1 (weight)", "Delta type split, weight of SHALLOW deltas (a slow, shallow, flat delta plain)."),
+            ["DeltaCarvingShare"] = new("0..1 (weight)", "Delta type split, weight of CARVING deltas (distributaries carved as channels). Older files get 1 - small - shallow, so their split stays the same."),
+            ["DeltaBraidedShare"] = new("0..1 (weight)", "Weight of BRAIDED deltas: wide, shallow, braided arms with bars, starting further up the river. Only with BraidsEnabled."),
             ["ShallowDeltaDepth"] = new("1..6 blocks", "Depth of the shallow delta plain (it varies 1..3 blocks of water)."),
             ["ShallowDeltaGrooveDepth"] = new("0..6 blocks", "Extra depth of each shallow channel's centre groove (plus 1..5 per delta)."),
             ["DeltaScaleMin"] = new("0.3..2.5", "Smallest delta size factor."),
@@ -106,6 +111,36 @@ namespace RiverFeatures
             ["HeadwaterCalmBlocks"] = new("0..5000 blocks", "Flow speed ramps up from the sources over this distance."),
             ["HeadwaterMinSpeed"] = new("0.05..1", "Flow speed at the source."),
             ["TerrainNoiseShare"] = new("0..1", "How much landform noise the terrain estimate includes."),
+            ["BraidsEnabled"] = new("true/false", "Experimental: braided channels. Side channels split off a river or delta, wander beside it and rejoin it, with sand and gravel bars between (/rffind braid). Also allows Braided deltas. New chunks only."),
+            ["BraidOnRivers"] = new("true/false", "Braids also on main stems and large tributaries over low, flat ground, not only in deltas."),
+            ["BraidRiverChance"] = new("0..1", "Chance of a braid per stretch of river (one braid plus BraidSpacing)."),
+            ["BraidDeltaChance"] = new("0..1", "Chance of a braid per stretch of a delta arm or delta stem. Braided deltas always try."),
+            ["BraidFlatSlope"] = new("0.001..0.5 blocks per block", "Steepest ground a braid may sit on, along the river and across its side channels."),
+            ["BraidMinRiverSize"] = new("3..64 blocks", "Narrowest river (half-width) that braids outside deltas."),
+            ["BraidMaxRise"] = new("0..100 blocks", "Highest bank above the sea beside a river braid. 0 = no limit."),
+            ["BraidSideFlowShare"] = new("0.1..0.8", "Share of the river's flow the side channels take together (about +-0.15 per braid). Bigger = wider side channels."),
+            ["BraidSinuosity"] = new("1..2", "How much side channels meander. 1 = straight."),
+            ["BraidBeltRatio"] = new("0..10", "Meander belt width over channel width. Bigger = wider, longer bends."),
+            ["BraidSpacing"] = new("0..2000 blocks", "Free river between two braids on one line. No cap on the count."),
+            ["BraidedApexReach"] = new("0..2", "Braided deltas: how far the braided stretch runs on up the river past the apex, as a share of the coast-to-apex length."),
+            ["RapidsEnabled"] = new("true/false", "Experimental (1.1): rapids, shallow stony bands on steep-banked river stretches (/rffind rapids)."),
+            ["RapidChance"] = new("0..1", "Rapids (experimental): chance per eligible river node."),
+            ["RapidMinSlope"] = new("0..2 blocks per block", "Rapids (experimental): least bank ground slope for a rapid."),
+            ["RapidMaxSlope"] = new("RapidMinSlope..4 blocks per block", "Rapids (experimental): steepest bank ground slope still used."),
+            ["RapidMinRiverSize"] = new("1..50", "Rapids (experimental): no rapids on narrower channels (Rivers' size, half-width)."),
+            ["RapidMaxPerRiver"] = new("0..20", "Rapids (experimental): most rapids per river (0 = none)."),
+            ["RapidKeepClear"] = new("0..2000 blocks", "Rapids (experimental): least distance from mouths, confluences, lakes, other features and other rapids."),
+            ["FansEnabled"] = new("true/false", "Paused, experimental (1.1), keep off: alluvial fans where dry rivers and small tributary tips leave steep ground for flat ground (dry distributaries, gravel and sand cone). New chunks only."),
+            ["FanChance"] = new("0..1", "Fans (experimental): chance per candidate node with a slope break."),
+            ["FanMinUpSlope"] = new("0..2 blocks per block", "Fans (experimental): least ground slope upstream of the apex, measured on the landform away from Rivers' flattened valley."),
+            ["FanMaxDownSlope"] = new("0..1 blocks per block", "Fans (experimental): steepest ground slope downstream of the apex."),
+            ["FanKeepClear"] = new("0..2000 blocks", "Fans (experimental): the apex keeps this far from mouths, confluences, lakes and features already placed."),
+            ["FanMaxStreamSize"] = new("1..50", "Fans (experimental): only streams up to this half-width get fans."),
+            ["FanFromDryRivers"] = new("true/false", "Fans (paused, experimental): whether dry rivers can be apex sources; off = only small tributary tips."),
+            ["LagoonsEnabled"] = new("true/false", "Planned for 1.1 (coastal lagoons); no effect yet."),
+            ["RiverCharacterEnabled"] = new("true/false", "Experimental (1.1): sandy and rocky river reaches, with sand, gravel or stone exposed on the bed and a bank strip (/rffind river-sandy, river-rocky). New chunks only."),
+            ["RiverCharacterBankWidth"] = new("0..6 blocks", "River character (experimental): base width of the sand or gravel bank strip from the water (varies along the river); 0 = bed only."),
+            ["RiverCharacterRockyBias"] = new("-1..1", "River character (experimental): positive = stonier rivers, negative = sandier."),
         };
 
         static IEnumerable<FieldInfo> Keys(Type t) =>
@@ -121,7 +156,7 @@ namespace RiverFeatures
         public static string Build(TerrainWatersConfig lakes, HierarchyConfig rivers)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("River Features 1.0.1 settings reference (rewritten at every server start; editing THIS file changes nothing).");
+            sb.AppendLine("River Features 1.1.0-dev.22 settings reference (rewritten at every server start; editing THIS file changes nothing).");
             sb.AppendLine("Edit the numbers in the two JSON files next to it, then restart the server (or /riverfeatures reload for the lakes file).");
             sb.AppendLine("Changes apply to newly generated chunks only. A world-creation setting other than 'Default' overrides its key for that world.");
             sb.AppendLine("Out-of-range values are clamped at load, a value that is not a number falls back to the default; the server log names both.");

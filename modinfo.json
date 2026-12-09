@@ -2,14 +2,14 @@
   "type": "code",
   "modid": "riverfeatures",
   "name": "River Features",
-  "version": "1.0.1",
-  "authors": [ "ChichBleD" ],
+  "version": "1.1.0-dev.22",
+  "authors": [ "ChichBleD2" ],
   "website": "https://github.com/ChichBleD2/RiversFeature",
   "description": "Rivers add-on: longer rivers with a main stem and narrower tributaries, varied source lakes, deltas, oxbow lakes, traces of old channels, dry rivers and calm headwaters, plus swamps.",
   "side": "Universal",
   "requiredOnClient": false,
   "dependencies": {
-    "game": "1.22.0",
+    "game": "1.22.7",
     "rivers": "5.0.2"
   }
 }

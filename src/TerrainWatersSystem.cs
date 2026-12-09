@@ -353,7 +353,7 @@ namespace RiverFeatures
                 int reach = Math.Max(fmc + 1 + SwampPass.SmoothRadius + WaterRules.LakeKeepOut,
                     WaterRules.BasinSpan(cfg.OceanBuffer) + 2 + WaterRules.ShoreRadius(cfg.MaxCut) + WaterRules.BedSmoothRadius);
                 reach += 1;
-                // 1.0.1: plain lakes are deferred (PlainLakes false): no lake features, so LakePass plans nothing and swamps
+                // 1.0.0: plain lakes are deferred (PlainLakes false): no lake features, so LakePass plans nothing and swamps
                 // have no lake keep-out. Source lakes are Rivers nodes (river network) and are not affected.
                 ctx.LakeFeatures = !cfg.PlainLakes ? new List<FeatureCell>() : WaterRules.FeaturesNear(st.Seed, ctx.BaseX - reach, ctx.BaseZ - reach,
                     ctx.BaseX + ChunkCtx.Size - 1 + reach, ctx.BaseZ + ChunkCtx.Size - 1 + reach,
@@ -388,8 +388,18 @@ namespace RiverFeatures
                         if (ctx.LakeEdit[i] && ctx.WaterPlaced[i]) { sx += i % ChunkCtx.Size; sz += i / ChunkCtx.Size; n++; }
                     if (n > 0) FeatureLog.AddOncePerCell(ctx.BaseX + sx / n, ctx.BaseZ + sz / n, "lake", 64);
                 }
+                // 1.1: gravel and sand bars between braided channels (BraidsEnabled only), before the delta banks (1.1.0-dev.11:
+                // braids sit in deltas; their bars keep the bar look) and before swamps.
+                if (Rivers.RiverHierarchySystem.BraidSurfaceOn) BraidSurface.Apply(ctx);
                 // Stage 2: delta bank character (material, plants) before swamps, which then skip those columns.
                 if (Rivers.RiverHierarchySystem.DeltaSurfaceOn) DeltaSurface.Apply(ctx);
+                // 1.1: cobbles and boulders at rapids (RapidsEnabled only).
+                if (Rivers.RiverHierarchySystem.RapidSurfaceOn) RapidSurface.Apply(ctx);
+                // 1.1: gravel and sand cones at alluvial fans (FansEnabled only), dry land only.
+                if (Rivers.RiverHierarchySystem.FanSurfaceOn) FanSurface.Apply(ctx);
+                // 1.1: sandy and rocky river character, bed and bank strip (RiverCharacterEnabled only), after every feature
+                // surface above (they keep their own look) and before swamps (which then skip these columns).
+                if (Rivers.RiverHierarchySystem.CharacterSurfaceOn) RiverCharacterSurface.Apply(ctx, Rivers.RiverHierarchySystem.CharacterBankWidth);
                 int swampBefore = (int)ctx.Stats.SwampColumns;
                 SwampPass.Apply(ctx);
                 if (ctx.Stats.SwampColumns - swampBefore >= 64) FeatureLog.Add(ctx.BaseX + 16, ctx.BaseZ + 16, "swamp");

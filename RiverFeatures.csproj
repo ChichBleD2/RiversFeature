@@ -12,10 +12,12 @@
     <Nullable>disable</Nullable>
     <AssemblyName>RiverFeatures</AssemblyName>
     <RootNamespace>RiverFeatures</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.1.0-dev.22</Version>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == ''">$([System.Environment]::GetEnvironmentVariable('VINTAGE_STORY'))</VINTAGE_STORY>
+    <!-- Neither set: the game's default Windows install folder, if it is there (plain `dotnet build` / `dotnet test`). -->
+    <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == '' And Exists('$(APPDATA)/Vintagestory/VintagestoryAPI.dll')">$(APPDATA)/Vintagestory</VINTAGE_STORY>
   </PropertyGroup>
 
   <ItemGroup>
@@ -31,5 +33,42 @@
     <Reference Include="0Harmony"><HintPath>$(VINTAGE_STORY)/Lib/0Harmony.dll</HintPath><Private>false</Private></Reference>
     <Reference Include="OpenTK.Mathematics"><HintPath>$(VINTAGE_STORY)/Lib/OpenTK.Mathematics.dll</HintPath><Private>false</Private></Reference>
   </ItemGroup>
+
+  <!--
+    Optional ConfigLib page (src/ConfigUi/ConfigLibBridge.cs). The mod never ships or requires ConfigLib: the bridge is compiled
+    only when configlib.dll and ImGui.NET.dll (from VSImGui, which ConfigLib depends on) are found, and at run time it is used
+    only when the configlib mod is enabled. Where the DLLs come from, first match wins:
+      1. -p:CONFIGLIB_DIR=<folder with configlib.dll> and -p:VSIMGUI_DIR=<folder with ImGui.NET.dll>
+      2. the configlib_*.zip and vsimgui_*.zip in the game's data Mods folder (VS_DATA, default %APPDATA%\VintagestoryData),
+         unpacked into obj/moddeps.
+    Without them the build still succeeds (a warning says the page is left out). -p:NO_CONFIGLIB=true leaves it out on purpose.
+  -->
+  <PropertyGroup>
+    <VS_DATA Condition="'$(VS_DATA)' == ''">$([System.Environment]::GetEnvironmentVariable('APPDATA'))/VintagestoryData</VS_DATA>
+    <RfModDepsDir>$(MSBuildProjectDirectory)/obj/moddeps</RfModDepsDir>
+  </PropertyGroup>
+
+  <Target Name="RfConfigLibDeps" BeforeTargets="ResolveAssemblyReferences" Condition="'$(NO_CONFIGLIB)' != 'true'">
+    <ItemGroup>
+      <RfConfigLibZip Include="$(VS_DATA)/Mods/configlib_*.zip" Condition="'$(CONFIGLIB_DIR)' == ''" />
+      <RfImGuiZip Include="$(VS_DATA)/Mods/vsimgui_*.zip" Condition="'$(VSIMGUI_DIR)' == ''" />
+    </ItemGroup>
+    <Unzip SourceFiles="@(RfConfigLibZip)" DestinationFolder="$(RfModDepsDir)/configlib" SkipUnchangedFiles="true" Condition="'@(RfConfigLibZip)' != ''" />
+    <Unzip SourceFiles="@(RfImGuiZip)" DestinationFolder="$(RfModDepsDir)/vsimgui" SkipUnchangedFiles="true" Condition="'@(RfImGuiZip)' != ''" />
+    <PropertyGroup>
+      <RfConfigLibDll Condition="'$(CONFIGLIB_DIR)' != ''">$(CONFIGLIB_DIR)/configlib.dll</RfConfigLibDll>
+      <RfConfigLibDll Condition="'$(CONFIGLIB_DIR)' == ''">$(RfModDepsDir)/configlib/configlib.dll</RfConfigLibDll>
+      <RfImGuiDll Condition="'$(VSIMGUI_DIR)' != ''">$(VSIMGUI_DIR)/ImGui.NET.dll</RfImGuiDll>
+      <RfImGuiDll Condition="'$(VSIMGUI_DIR)' == ''">$(RfModDepsDir)/vsimgui/ImGui.NET.dll</RfImGuiDll>
+      <RfHasConfigLib Condition="Exists('$(RfConfigLibDll)') And Exists('$(RfImGuiDll)')">true</RfHasConfigLib>
+      <DefineConstants Condition="'$(RfHasConfigLib)' == 'true'">$(DefineConstants);CONFIGLIB</DefineConstants>
+    </PropertyGroup>
+    <ItemGroup Condition="'$(RfHasConfigLib)' == 'true'">
+      <Reference Include="configlib"><HintPath>$(RfConfigLibDll)</HintPath><Private>false</Private></Reference>
+      <Reference Include="ImGui.NET"><HintPath>$(RfImGuiDll)</HintPath><Private>false</Private></Reference>
+    </ItemGroup>
+    <Warning Condition="'$(RfHasConfigLib)' != 'true'" Text="configlib.dll / ImGui.NET.dll not found (set CONFIGLIB_DIR and VSIMGUI_DIR, or put configlib_*.zip and vsimgui_*.zip in $(VS_DATA)/Mods): building without the in-game ConfigLib settings page." />
+    <Message Condition="'$(RfHasConfigLib)' == 'true'" Importance="high" Text="RiverFeatures: ConfigLib settings page included ($(RfConfigLibDll))." />
+  </Target>
 
 </Project>

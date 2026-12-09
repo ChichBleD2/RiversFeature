@@ -163,6 +163,45 @@ namespace RiverFeatures.Rivers
         }
 
         /// <summary>
+        /// Ground slope along a chain (1.1 prep; not used by world generation yet). Samples the chain every
+        /// <paramref name="step"/> blocks or less (every segment end included) at a fixed <paramref name="edgeDistance"/> and
+        /// uses the HIGH ground estimate (<c>hi</c> of <see cref="TerrainModel.At"/>), the same one <see cref="HeadwaterRise"/>
+        /// uses. <paramref name="maxSlope"/> is the largest |height change| per block between consecutive samples;
+        /// <paramref name="meanSlope"/> is the total |height change| divided by the chain length (blocks of height per block).
+        /// Returns false, with both NaN, when the chain has fewer than two points, no length, or the terrain is unknown at any
+        /// sample. Pure: positions are Rivers-local, <paramref name="origin"/> converts them to world coordinates.
+        /// </summary>
+        public static bool SlopeAlong(IReadOnlyList<P2> chain, TerrainModel m, P2 origin, double edgeDistance, out double maxSlope, out double meanSlope, double step = 10)
+        {
+            maxSlope = meanSlope = double.NaN;
+            if (chain == null || m == null || chain.Count < 2) return false;
+            if (double.IsNaN(step) || step < 1) step = 1;
+            double max = 0, rise = 0, length = 0, prevH = 0;
+            bool first = true;
+            for (int k = 0; k + 1 < chain.Count; k++)
+            {
+                var a = chain[k]; var b = chain[k + 1];
+                double segLen = (b - a).Length;
+                int steps = Math.Max(1, (int)Math.Ceiling(segLen / step));
+                for (int s = first ? 0 : 1; s <= steps; s++)
+                {
+                    var p = a + (b - a) * (s / (double)steps);
+                    if (!m.At(origin.X + p.X, origin.Z + p.Z, edgeDistance, out _, out double hi)) return false;
+                    if (!first)
+                    {
+                        double ds = segLen / steps, dh = Math.Abs(hi - prevH);
+                        if (ds > 1e-9) max = Math.Max(max, dh / ds);
+                        rise += dh; length += ds;
+                    }
+                    prevH = hi; first = false;
+                }
+            }
+            if (length < 1e-9) return false;
+            maxSlope = max; meanSlope = rise / length;
+            return true;
+        }
+
+        /// <summary>
         /// Headwater tips to remove: starting at every source tip (a river node, not the mouth, with no children), the tip is
         /// removed while <paramref name="tooSteep"/> says so, then its parent becomes the tip if it has no other children; at
         /// most <paramref name="maxPerTip"/> nodes per tip, and the river keeps at least <paramref name="minKeep"/> nodes.

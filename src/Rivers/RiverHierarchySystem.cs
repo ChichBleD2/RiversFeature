@@ -22,12 +22,14 @@ namespace RiverFeatures.Rivers
     ///    hierarchy (longest upstream path = main stem), tributary width caps, then delta and oxbow nodes appended to the river.
     /// Any failure disables the mod for the session with one log line; Rivers then runs unchanged.
     /// </summary>
-    public class RiverHierarchySystem : ModSystem
+    public partial class RiverHierarchySystem : ModSystem
     {
-        const string ConfigFile = "riverfeatures-rivers.json";
+        internal const string ConfigFile = "riverfeatures-rivers.json";
         const string HarmonyId = "riverfeatures";
 
         static ICoreServerAPI sapi;
+        /// <summary>The server API of the running world (null before the first server start); used by the in-game settings page (ConfigUiHost).</summary>
+        internal static ICoreServerAPI ServerApi => sapi;
         static HierarchyConfig cfg;
         static RiversAdapter rv;
         static volatile bool disabled;
@@ -36,7 +38,27 @@ namespace RiverFeatures.Rivers
         static long statForks, statCapped, statDeltas, statDeltaChannels, statOxbows, statRivers, statStopped;
         static long statTrimmed, statSlowed, statDeltaNoOcean, statMouthColumns, statDryNodes, statDryOxbows, statDeltaSmall, statDeltaShallow, statDeltaCarving;
         static double oceanThreshold = 90; // ocean-map units (Rivers' 30 blocks), set at world start
+        static int worldMapSizeY = 256;   // for the ocean map's blocks of submerged land (ShoreDepth)
+
+        /// <summary>
+        /// 1.1.0-dev.15: estimated water depth (blocks) at a Rivers-local point, for finding the SHORELINE: the ocean map's
+        /// blocks of submerged land (Rivers' own measure) less the ground's rise above the sea there (terrain estimate; 0
+        /// without one). Deltas, river-mouth fades and delta braids compare it with DeltaShoreDepth. Before, they used
+        /// Rivers' oceanThreshold (30 blocks of submerged land, the edge of Rivers' ocean zones), far out past the shore.
+        /// </summary>
+        static System.Func<P2, double> ShoreDepth(GameTerrain gt, TerrainModel model, P2 origin)
+        {
+            var o0 = origin;
+            return q =>
+            {
+                double sub = RiverNet.SubmergedBlocks(gt.OceanAt(o0.X + q.X, o0.Z + q.Z), worldMapSizeY);
+                double rise = 0;
+                if (model != null && model.At(o0.X + q.X, o0.Z + q.Z, 0, out _, out double hi)) rise = hi - model.SeaLevel;
+                return RiverNet.ShoreWater(sub, rise);
+            };
+        }
         static GameTerrain terrain;
+        static int bindAttempts;
         static int terrainLogged;
         /// <summary>The RiverRegion whose GenerateZones is running on this thread (AssignRiverSizes is called inside it).</summary>
         [ThreadStatic] static object currentRegion;
@@ -61,10 +83,16 @@ namespace RiverFeatures.Rivers
             statTrimmed = statSlowed = statDeltaNoOcean = statMouthColumns = statDryNodes = statDryOxbows = statDeltaSmall = statDeltaShallow = statDeltaCarving = 0;
             statLakeFits = statLakeVaried = statLakeShrunk = statLakePond = statLakeDropped = 0;
             statLakes = statLakeMissed = statLakeShapes0 = statLakeShapes1 = statLakeShapes2 = statLakeShapes3 = statLakeShapes4 = 0;
-            statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = 0;
+            statBraidedLinks = statDeltaRolledSmall = statDeltaRolledCarving = statDeltaRolledShallow = statDeltaRolledBraided = statDeltaBraided = statDeltaNarrowArms = statDeltaClamped = statDeltaSeaCapped = statCoastShiftSum = statCoastShiftN = 0; RiverNet.NarrowArmDeltas = RiverNet.TransverseRejected = 0;
+            statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = statDeltaStemNarrowed = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
+            statRapids = 0; rapidsOff = false;
+            statCharSandy = statCharMixed = statCharRocky = statCharNoTerrain = 0; characterOff = false;
+            statFans = statFanChannels = statFanOutside = statFanNoTerrain = 0; fansOff = false; fanStats.Reset();
+            statBraids = statBraidChannels = statBraidNoTerrain = statBraidOutside = 0; braidsOff = false;
+            statDeltaBraids = statDeltaBraidChannels = 0; deltaBraidStats.Clear(); braidStats.Clear();
             statRegions = statEmptyRegions = statRegionErrors = statRextSkipped = 0; zonesErrorLogged = 0;
-            Array.Clear(statDeltaLooks, 0, statDeltaLooks.Length);
+            Array.Clear(statDeltaLooks, 0, statDeltaLooks.Length); Array.Clear(statDeltaOutcome, 0, statDeltaOutcome.Length);
             errorLogged = 0; lakeShapesOff = false;
             regionsBuilt.Clear();
         }
@@ -83,6 +111,17 @@ namespace RiverFeatures.Rivers
             cfg ??= new HierarchyConfig();
             if (cfg.Migrate()) api.Logger.Notification("[RiverFeatures] {0}", "config upgraded to version " + HierarchyConfig.CurrentVersion + " (new keys added with their defaults; see the README key table).");
             cfg.Sanitize();
+            // 1.1.0-dev.19: Watersheds replaces the game's map layers and terrain pass and drives Rivers from its own terrain pass.
+            try
+            {
+                if (api.ModLoader.IsModEnabled("watersheds"))
+                {
+                    bool rext = api.ModLoader.IsModEnabled("riversextended");
+                    if (rext) api.Logger.Warning("[RiverFeatures] {0}", WorldMaps.SetupNote(true));
+                    else api.Logger.Notification("[RiverFeatures] {0}", WorldMaps.SetupNote(false));
+                }
+            }
+            catch (Exception) { }
             // Rivers Extended (if installed) reshapes river mouths itself (EstuaryExtension) and smooths shores and valley falloff;
             // its zone, sampling and carving patches work alongside this mod, but two systems shaping the same mouth would fight.
             try
@@ -154,7 +193,7 @@ namespace RiverFeatures.Rivers
                 foreach (var line in cfg.ApplyWorldSettings(k => api.World.Config?.GetString(k, null)))
                     api.Logger.Notification("[RiverFeatures] {0}", "world setting " + line + " (overrides the mod config for this world).");
                 // GenMaps, landforms and Rivers' valley noise are set up in InitWorldGen; bind on first use (BindTerrain).
-                terrain = null; terrainLogged = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); RiverIndex.Clear(); ResetWorld();
+                terrain = null; terrainLogged = 0; bindAttempts = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RapidZones.Clear(); FanZones.Clear(); CharacterZones.Clear(); RiverIndex.Clear(); ResetWorld();
                 // Rivers' oceanThreshold is in BLOCKS of submerged land (RiverConfig.cs comment), compared in SetZoneOceanicity
                 // against oceanMapValue x (MapSizeY / 256, integer division) x 0.33333 (read from IL). Convert it to ocean-map units
                 // (0..255), which OceanAt returns: 30 blocks = map value 90 on a 256- or 320-high world.
@@ -163,6 +202,7 @@ namespace RiverFeatures.Rivers
                     var lc = rv.CfgLoaded.GetValue(null); var ot = lc?.GetType().GetField("oceanThreshold")?.GetValue(lc);
                     double blocks = ot != null ? Convert.ToDouble(ot) : 30;
                     oceanThreshold = RiverNet.OceanMapThreshold(blocks, api.WorldManager.MapSizeY);
+                    worldMapSizeY = api.WorldManager.MapSizeY;
                 }
                 catch (Exception) { oceanThreshold = RiverNet.OceanMapThreshold(30, 256); }
             }, "standard");
@@ -170,12 +210,42 @@ namespace RiverFeatures.Rivers
                 + ", with no rivers " + statEmptyRegions + " (inland or no coast, or no spawn roll hit), failed to build " + statRegionErrors
                 + (rextActive ? "; Rivers Extended estuaries skipped on River Features' own chains " + statRextSkipped : "") + "."));
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () =>
-                api.Logger.Notification("[RiverFeatures] stage 2 this session: deltas by look sandy/marshy/overgrown/dry/intermittent/rocky {0}, dry delta channels {1}, deltas with bank character {2}; traces of the past dry channel/backwater/pocket {3}/{4}/{5}; climate from {6} (influence {7}); tributary nodes cut back where they crowded another channel {8}; delta channels placed {9} of {10} rolled.",
+                api.Logger.Notification("[RiverFeatures] stage 2 this session: deltas by look sandy/marshy/overgrown/dry/intermittent/rocky {0}, dry delta channels {1}, deltas with bank character {2}; traces of the past dry channel/backwater/pocket {3}/{4}/{5}; climate from {6} (influence {7}); tributary nodes cut back where they crowded another channel {8}; delta channels placed {9} of {10} rolled; main-stem nodes narrowed to a delta arm {11}.",
                     string.Join("/", statDeltaLooks), statDeltaDryChannels, DeltaZones.Count, statTraceChannel, statTraceBackwater, statTracePocket,
-                    ClimateSources.Registered?.Name ?? "the game climate map", cfg.ClimateInfluence, statBranchTrimmed, statDeltaPlaced, statDeltaRolled));
+                    ClimateSources.Registered?.Name ?? "the game climate map", cfg.ClimateInfluence, statBranchTrimmed, statDeltaPlaced, statDeltaRolled, statDeltaStemNarrowed));
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () =>
                 api.Logger.Notification("[RiverFeatures] this session: rivers {0}, forks made secondary {1}, tributary nodes narrowed {2}, deltas {3} ({4} channels), oxbow lakes {5} (placed at another spot {6}, no spot on flat ground clear of other rivers and lakes {21}), headwater nodes trimmed on steep ground {7}, headwater nodes slowed {8}, rivers stopped at the node cap {9}, river mouths without an ocean map (no delta possible) {10}, river mouths faded at the coast {11}, dry river nodes {12}, dry oxbows {13}, deltas by type small/carving/shallow {14}/{15}/{16}, source lakes {17} (teardrop/oval/finger/winding/lobed {18}; not found to reshape {19}; clear of rivers as planned/other variant/shrunk/small pond/removed {20}).",
                     statRivers, statForks, statCapped, statDeltas, statDeltaChannels, statOxbows, statOxbowsMoved, statTrimmed, statSlowed, statStopped, statDeltaNoOcean, statMouthColumns, statDryNodes, statDryOxbows, statDeltaSmall, statDeltaCarving, statDeltaShallow, statLakes, statLakeShapes0 + "/" + statLakeShapes1 + "/" + statLakeShapes2 + "/" + statLakeShapes3 + "/" + statLakeShapes4, statLakeMissed, statLakeFits + "/" + statLakeVaried + "/" + statLakeShrunk + "/" + statLakePond + "/" + statLakeDropped, statOxbowsNoSpot));
+            // 1.1.0-dev.16: the braid line is always written, also when braids are off, so the log says why there are none.
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", !cfg.BraidsEnabled
+                ? "1.1 braided channels (experimental) this session: none, BraidsEnabled is false in riverfeatures-rivers.json (set it to true for braids on rivers and deltas, and for Braided deltas)."
+                : "1.1 braided channels (experimental) this session: on rivers " + statBraids + " braids (" + statBraidChannels + " side channels), in deltas " + statDeltaBraids + " braids ("
+                    + statDeltaBraidChannels + " side channels)" + (braidsOff ? "; switched off after an error (see above)" : "")
+                    + "; rivers without a terrain estimate " + statBraidNoTerrain + "; river slots by outcome: " + braidStats + "; delta slots by outcome: " + deltaBraidStats + "."));
+            // 1.1.0-dev.16: why river mouths got no delta, so a low delta count can be traced to one check.
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.22 river mouths by delta outcome: "
+                + string.Join(", ", Enum.GetValues(typeof(DeltaOutcome)).Cast<DeltaOutcome>().Select(o => o + " " + Interlocked.Read(ref statDeltaOutcome[(int)o])))
+                + "; mouths without an ocean map " + statDeltaNoOcean + " (no terrain/ocean map bound: no deltas at all)"
+                + ". Per mouth: TooNarrow (below DeltaMinRiverSize), Chance (DeltaChance x (0.5 + width share) missed), NoCoast (no shoreline within 2000 blocks of the mouth), StemTooShort (the stem ends before the apex distance), NoArmFits (every arm failed: ArmNoSea = did not reach water within its run, ArmCrowded = too close to the stem or another arm, ArmTooHigh = above DeltaMaxRise, ArmCrossesRiver = would cross or crowd another river or a tributary; counted per arm tried), Outside (too close to the Rivers region edge), Kept."));
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.16 deltas by type rolled -> kept small "
+                + statDeltaRolledSmall + " -> " + statDeltaSmall + ", carving " + statDeltaRolledCarving + " -> " + statDeltaCarving + ", shallow " + statDeltaRolledShallow + " -> " + statDeltaShallow
+                + ", braided " + statDeltaRolledBraided + " -> " + statDeltaBraided + " (cross-links " + statBraidedLinks + ")"
+                + "; with narrower arms (before the region check) " + RiverNet.NarrowArmDeltas + "; depth-clamped nodes inside delta footprints " + statDeltaClamped + "; deltas whose stem runs on past the sea reach (" + cfg.DeltaMaxSeaReach + " blocks, capped there) " + statDeltaSeaCapped
+                + "; arm meanders straightened for heading across the delta " + RiverNet.TransverseRejected
+                + "; delta coasts at the shoreline (DeltaShoreDepth " + cfg.DeltaShoreDepth + " blocks of water), on average "
+                + (statCoastShiftN > 0 ? (statCoastShiftSum / statCoastShiftN).ToString() : "-") + " blocks inland of Rivers' ocean-zone edge used before 1.1.0-dev.15."));
+            if (cfg.FansEnabled)
+                api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 alluvial fans (experimental) this session: "
+                    + statFans + " fans, " + statFanChannels + " dry distributaries" + (!dryOn ? " (none possible: Rivers' sampling hook unavailable, distributaries could not be kept dry)" : "") + (fansOff ? "; switched off after an error (see above)" : "")
+                    + "; planned but outside the region margin " + statFanOutside + ", rivers without a terrain estimate " + statFanNoTerrain
+                    + "; why not: " + fanStats.Report() + "."));
+            if (cfg.RapidsEnabled)
+                api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 rapids (experimental) this session: "
+                    + statRapids + " rapids" + (!dryOn ? " (look only: Rivers' sampling hook unavailable, beds not raised)" : "") + (rapidsOff ? "; switched off after an error (see above)" : "") + "."));
+            if (cfg.RiverCharacterEnabled)
+                api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 river character (experimental) this session: river nodes sandy/mixed/rocky "
+                    + statCharSandy + "/" + statCharMixed + "/" + statCharRocky + ", rivers without a terrain estimate " + statCharNoTerrain
+                    + (characterOff ? "; switched off after an error (see above)" : "") + "."));
             api.Logger.Notification("[RiverFeatures] active: max river length {0} blocks, tributary length share {1}, width share {2} (cap {3}), delta chance {4}, oxbow chance {5}, source lake chance {6}.",
                 cfg.MaxRiverLengthBlocks, cfg.TributaryLengthShare, cfg.TributaryWidthShare, cfg.TributaryMaxSize, cfg.DeltaChance, cfg.OxbowChance,
                 cfg.SourceLakeChance < 0 ? "Rivers' own (lakeChance in rivers.json)" : cfg.SourceLakeChance.ToString(System.Globalization.CultureInfo.InvariantCulture));
@@ -419,6 +489,12 @@ namespace RiverFeatures.Rivers
             if (t != null) return t.Ok ? t : null;
             var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Rivers");
             t = GameTerrain.Bind(sapi, asm, rv.CfgLoaded.GetValue(null));
+            // 1.1.0-dev.19: a map layer that is not there yet (a mod building its maps late, or Watersheds sharing its ocean
+            // layer after River Features first looked) is tried again on the next Rivers regions instead of switching the
+            // terrain checks or deltas off for the whole session. The bind is kept, and logged, once it is complete or out of tries.
+            int attempt = Interlocked.Increment(ref bindAttempts);
+            bool incomplete = !t.Ok || !t.HasOcean;
+            if (incomplete && WorldMaps.RetryBind(false, !t.Ok ? t.MapsMissing : true, attempt)) return t.Ok ? t : null;
             terrain = t;
             if (Interlocked.Exchange(ref terrainLogged, 1) == 0)
             {
@@ -428,6 +504,8 @@ namespace RiverFeatures.Rivers
                     try { pv = sapi.ModLoader.IsModEnabled("plainsandvalleys"); } catch (Exception) { }
                     sapi.Logger.Notification("[RiverFeatures] {0}", "terrain estimate bound (landform map + Rivers valley, " + t.LandformCount + " landforms"
                         + (pv ? ", including Plains and Valleys'" : "") + "): oxbows need relief <= " + cfg.OxbowMaxRelief + " blocks, headwaters <= " + cfg.HeadwaterMaxRise + " blocks above the water.");
+                    sapi.Logger.Notification("[RiverFeatures] {0}", "world maps: " + WorldMaps.Describe(t.Maps) + " (after " + attempt + " bind attempt(s))"
+                        + (t.HasOcean ? "." : "; no ocean layer found, so no deltas this session."));
                     if (t.UnreadableLandforms.Length > 0)
                         sapi.Logger.Warning("[RiverFeatures] {0}", "landform(s) with an unreadable terrain curve (terrainYKeyPositions / terrainYKeyThresholds missing or of different length): "
                             + string.Join(", ", t.UnreadableLandforms) + ". Deltas, oxbows and traces are not placed where they dominate.");
@@ -604,6 +682,8 @@ namespace RiverFeatures.Rivers
                 }
 
                 // Features this postfix adds to the river (delta channels, oxbows, traces), Rivers-local: later ones keep clear of them.
+                var deltaClamps = new List<(DryChannels.DepthClamp clamp, bool ownOnly)>();
+                var braidStemFrom = new Dictionary<int, P2>();   // mouth node -> where main-stem braids may start (past a delta)
                 int firstAdded = nodes.Count;   // nodes from here on are River Features' own (marked at the end)
                 var extras = new List<LakeShapes.Obstacle>();
 
@@ -620,20 +700,28 @@ namespace RiverFeatures.Rivers
                     // Flight test 7: deltas on land at the coast (ocean map), not fanned out at sea from Rivers' offshore mouth.
                     if (gt == null || !gt.HasOcean) { CountOnce(ref statDeltaNoOcean); continue; }
                     var o0 = origin;
+                    var shore = ShoreDepth(gt, model, o0);
                     // Flight test 10: river mouths fade out at the coast. Rivers carves every channel column to the same depth, also
                     // out on the shelf; capping the bank factor seaward of the coast (DryChannels, the hook Rivers' terrain really
                     // calls) to a cut that ends at sea level leaves the sea floor alone, with full depth again at the coast.
                     if (dryOn && cfg.MouthShallowRange > 0 && double.IsNaN(mouthBankMax)) mouthBankMax = MouthBankCap(loaded);   // also for delta channel ends
                     if (dryOn && cfg.MouthShallowRange > 0 && !rextActive)
                     {
-                        var cst = RiverNet.FindCoast(net, h, i, q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold);
+                        var cst = RiverNet.FindCoast(net, h, i, shore, cfg.DeltaShoreDepth);
                         if (cst != null)
                         {
                             double fade = Math.Max(8, cfg.MouthFadeBlocks);
                             var s0 = cst.Value.Coast + cst.Value.SeaDir * fade;
                             var e0 = s0 - cst.Value.SeaDir * (fade / 0.6);
                             var minfo = new DryChannels.Info { Cap = mouthBankMax, RelaxUpstream = true, Start = new Vector2d(s0.X, s0.Z), End = new Vector2d(e0.X, e0.Z) };
-                            for (int j = i, k = 0; j >= 0 && k < 3; j = h.MainChild[j], k++) DryChannels.Register(nodes[j], minfo);
+                            // 1.1.0-dev.15: the shoreline can lie further up the stem than the old ocean-zone edge did, so every node from the
+                            // mouth up to the one holding the coast (and one more, for the relaxing stretch) gets the fade, not just 3.
+                            for (int j = i, k = 0, past = -1; j >= 0 && k < 24 && past != 0; j = h.MainChild[j], k++)
+                            {
+                                DryChannels.Register(nodes[j], minfo);
+                                if (past > 0) past--;
+                                else if (past < 0 && RiverNet.DistToSegment(cst.Value.Coast, net[j].Start, net[j].End) < 1) past = 1;
+                            }
                             CountOnce(ref statMouthColumns);
                         }
                     }
@@ -642,13 +730,29 @@ namespace RiverFeatures.Rivers
                     var traits = DeltaTraitRules.Roll(ClimateSources.At(gt.AsClimateSource(), o0.X + m.End.X, o0.Z + m.End.Z),
                         cfg.ClimateInfluence, m.StartSize / Math.Max(1f, riversMax), cfg.DeltaScaleMin, cfg.DeltaScaleMax,
                         salt => RiverNet.Hash01(seed, mx, mz, 600 + salt));
+                    // 1.1.0-dev.20 (-4399,30793): arms, their curves and Braided cross-links keep land between themselves and every
+                    // other river of the region and this river's own tributaries (RiverNet.DeltaObstacles), instead of cutting across
+                    // them in an X. Only the stem (PathClear) and a tributary meeting it right at the apex are exempt.
+                    var crossObs = RiverNet.DeltaObstacles(net, h, i, currentRegion != null ? rv.ObstaclesNear(currentRegion, __instance, null, m.End, 1600, riversMax) : null);
+                    double crossGap = Math.Max(4, cfg.DeltaArmGap * 0.5), crossJoin = m.StartSize + cfg.DeltaArmGap;
+                    System.Func<List<P2>, float, bool> crosses = (pts, size) => RiverNet.CrossesOther(pts, size, crossObs, pts[0], crossGap, crossJoin);
                     var channels = RiverNet.CoastDelta(net, h, i, riversMax, cfg.Delta(),
-                        q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold,
+                        shore, cfg.DeltaShoreDepth,
                         pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise),
-                        salt => RiverNet.Hash01(seed, mx, mz, 100 + salt), out P2 deltaApex, out int rolledCh, 24, traits.Scale, traits.Branching);
+                        salt => RiverNet.Hash01(seed, mx, mz, 100 + salt), out P2 deltaApex, out int rolledCh, out float stemSize, RiverNet.ArmOvershoot(cfg.DeltaMaxSeaReach), traits.Scale, traits.Branching,
+                        why => CountOnce(ref statDeltaOutcome[(int)why]), crosses);
+                    if (rolledCh > 0)
+                    {
+                        var rk = RiverNet.RollKind(cfg.Delta(), RiverNet.Hash01(seed, mx, mz, 100 + 4));   // the same roll CoastDelta made
+                        CountOnce(ref rk == DeltaKind.Small ? ref statDeltaRolledSmall : ref rk == DeltaKind.Shallow ? ref statDeltaRolledShallow : ref rk == DeltaKind.Braided ? ref statDeltaRolledBraided : ref statDeltaRolledCarving);
+                    }
+                    // 1.1.0-dev.18: Braided deltas have sand and gravel bars, not a reedy marsh or overgrown banks (DeltaTraitRules.ForBraided).
+                    if (channels.Count > 0 && channels[0].Kind == DeltaKind.Braided) traits = DeltaTraitRules.ForBraided(traits);
                     // A big delta reaches further: keep its bank character inside the region (margin 64 + bank reach + width).
                     double margin = DeltaTraitRules.BankReach(traits) + m.StartSize;
-                    if (channels.Count == 0 || !channels.All(c => Inside(c.Start) && InsideBy(c.Start, regionSize, 64 + margin) && InsideBy(c.End, regionSize, 64 + margin))) continue;
+                    if (channels.Count == 0) continue;
+                    if (!channels.All(c => Inside(c.Start) && InsideBy(c.Start, regionSize, 64 + margin) && InsideBy(c.End, regionSize, 64 + margin))) { CountOnce(ref statDeltaOutcome[(int)DeltaOutcome.Outside]); continue; }
+                    CountOnce(ref statDeltaOutcome[(int)DeltaOutcome.Kept]);
                     CountOnce(ref statDeltaRolled, rolledCh); CountOnce(ref statDeltaPlaced, channels.Count);   // kept deltas only
                     int bIdx = 0;
                     // Flight test 16: shallow channels 1..5 blocks deeper, per delta, each channel +-1 around it. Flight test 16b: in
@@ -658,26 +762,37 @@ namespace RiverFeatures.Rivers
                     // (45/35/20%), per delta for the main stem and per channel around it.
                     int deltaPlain = RiverNet.PlainExtra(RiverNet.Hash01(seed, mx, mz, 740));
                     var pieces = new List<(P2 a, P2 b, float size)>();
+                    var linkPieces = new List<(P2 a, P2 b, float size)>();
+                    // 1.1 delta arms: the stem past the apex narrows to about one arm's width (balanced arms instead of the
+                    // full river with thin channels beside it). Not beside Rivers Extended, whose estuary owns the mouth.
+                    if (!rextActive && stemSize < m.StartSize)
+                        foreach (var (j, w0, w1) in RiverNet.NarrowStem(net, h, i, deltaApex, stemSize))
+                        {
+                            rv.NodeStartSize.SetValue(nodes[j], w0); rv.NodeEndSize.SetValue(nodes[j], w1);
+                            net[j].StartSize = w0; net[j].EndSize = w1;
+                            CountOnce(ref statDeltaStemNarrowed);
+                        }
+                    // Flight test 17 (-18280,-18235): one straight node read as a canal cut through the land, so each channel is
+                    // a gently meandering path of connected pieces (RiverNet.Meander), unless the curve leaves low ground.
+                    // 1.1 delta arms: a curve is kept only where it stays clear of the stem and of every other arm (ArmPaths).
+                    var arms = new List<DeltaArm>();
+                    int maxPlain = deltaPlain, maxExtra = deltaExtra;
+                    float armMax = channels.Max(c => c.Size);
+                    var armPaths = RiverNet.ArmPaths(channels, RiverNet.StemLine(net, h, i), m.StartSize, deltaApex, (m.Start - deltaApex).Normalized(),
+                        cfg.DeltaArmGap, ci => salt => RiverNet.Hash01(seed, mx, mz, 800 + 10 * ci + salt),
+                        pts => (model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise)) || crosses(pts, armMax));   // 1.1.0-dev.20: curves too
                     foreach (var c in channels)
                     {
                         int ci = bIdx;
                         int chExtra = Math.Clamp(deltaExtra + (int)Math.Floor(RiverNet.Hash01(seed, mx, mz, 720 + ci) * 3) - 1, 1, 5);
                         int chPlain = Math.Clamp(deltaPlain + (int)Math.Floor(RiverNet.Hash01(seed, mx, mz, 750 + ci) * 3) - 1, 0, 2);
+                        maxPlain = Math.Max(maxPlain, chPlain); maxExtra = Math.Max(maxExtra, chExtra);
                         bool chDry = dryOn && DeltaTraitRules.ChannelDry(traits, RiverNet.Hash01(seed, mx, mz, 700 + bIdx++));
-                        // Flight test 17 (-18280,-18235): one straight node read as a canal cut through the land. The channel is now
-                        // a gently meandering path of connected pieces (RiverNet.Meander), unless the curve leaves low ground.
-                        // Flight test 17b: the bend is limited by the angle to the nearest neighbouring channel (or the main stem),
-                        // so two channels can never meander into each other.
-                        double gap = RiverNet.NearestChannelAngle(channels, ci, (m.Start - deltaApex).Normalized());
-                        var path = RiverNet.Meander(c.End, c.Start, salt => RiverNet.Hash01(seed, mx, mz, 800 + 10 * ci + salt), RiverNet.MeanderCap(gap));
-                        // Flight test 18: if the meander leaves low ground, a barely curved path (cap 0.03), then the old single node.
-                        if (path.Count > 2 && model != null && cfg.DeltaMaxRise > 0 && TooHigh(path, model, o0, cfg.DeltaMaxRise))
-                        {
-                            path = RiverNet.Meander(c.End, c.Start, salt => RiverNet.Hash01(seed, mx, mz, 800 + 10 * ci + salt), 0.03);
-                            if (TooHigh(path, model, o0, cfg.DeltaMaxRise)) path = new List<P2> { c.End, c.Start };
-                        }
+                        var path = armPaths[ci];
                         DryChannels.Info info;
                         if (chDry) info = new DryChannels.Info();   // dry or intermittent delta: an abandoned, gravelled distributary
+                        else if (dryOn && c.Kind == DeltaKind.Braided)
+                            info = new DryChannels.Info { Cap = ShallowBankCap(loaded, chPlain) };   // 1.1.0-dev.16: wide, shallow, no incised groove
                         else if (dryOn && (traits.Moisture < DeltaTraits.WetFrom || c.Kind == DeltaKind.Shallow))
                             info = new DryChannels.Info { Cap = ShallowBankCap(loaded, chPlain), Groove = true, GrooveBank = GrooveBankFor(chExtra) };
                         else if (dryOn && cfg.MouthShallowRange > 0 && !double.IsNaN(mouthBankMax))
@@ -695,6 +810,7 @@ namespace RiverFeatures.Rivers
                         // connector sampling rounds every joint. A path of only two points (the straight fallback) stays a
                         // single jittered node, as before flight test 17.
                         float spd = chDry ? 0f : c.Speed;
+                        int armFirst = nodes.Count;
                         if (path.Count > 2)
                         {
                             var chainPts = new List<P2>(path); chainPts.Reverse();   // sea end first: each node's parent is downstream
@@ -709,9 +825,34 @@ namespace RiverFeatures.Rivers
                         }
                         for (int k = path.Count - 1; k > 0; k--) pieces.Add((path[k], path[k - 1], c.Size));
                         if (chDry) CountOnce(ref statDeltaDryChannels);
+                        arms.Add(new DeltaArm(armFirst, nodes.Count, c.Size, spd, chDry, info != null && info.Groove));
                     }
                     var dk = channels[0].Kind;
-                    if (dk == DeltaKind.Shallow && dryOn)
+                    // 1.1.0-dev.18: a Braided delta's arms are joined by narrower diagonal cross-links (DeltaLinks), so it reads as
+                    // a net of channels with bars between them, not a few arms around one big island. Same shallow bed as its arms.
+                    if (dk == DeltaKind.Braided && !rextActive)
+                    {
+                        var wet = arms.Select(a => !a.Dry).ToList();
+                        var links = DeltaLinks.Plan(armPaths, channels.Select(c => c.Size).ToList(), wet, deltaApex, (m.Start - deltaApex).Normalized(),
+                            Math.Max(8, cfg.DeltaArmGap * 0.75), 2, 2.5f, salt => RiverNet.Hash01(seed, mx, mz, 900 + salt),
+                            pts => (model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise))
+                                || RiverNet.CrossesOther(pts, armMax * 0.7f, crossObs, deltaApex, crossGap, crossJoin));   // 1.1.0-dev.20
+                        foreach (var lk in links)
+                        {
+                            if (!lk.Points.All(p => Inside(p) && InsideBy(p, regionSize, 64 + margin))) continue;
+                            int before = nodes.Count;
+                            rv.AddChain(__instance, lk.Points, lk.Size, seed, arms[lk.From].Speed);
+                            var li = dryOn ? new DryChannels.Info { Cap = ShallowBankCap(loaded, deltaPlain) } : null;
+                            if (li != null) for (int k = before; k < nodes.Count; k++) DryChannels.Register(nodes[k], li);
+                            for (int k = 0; k + 1 < lk.Points.Count; k++)
+                            {
+                                pieces.Add((lk.Points[k], lk.Points[k + 1], lk.Size));
+                                linkPieces.Add((lk.Points[k], lk.Points[k + 1], lk.Size));   // 1.1.0-dev.20: obstacles for the delta's braids
+                            }
+                            CountOnce(ref statBraidedLinks);
+                        }
+                    }
+                    if ((dk == DeltaKind.Shallow || dk == DeltaKind.Braided) && dryOn)
                     {
                         // The river's last stretch becomes shallow and slow too, so the whole mouth is a flat delta plain: the
                         // main stem from the mouth up to the apex stays shallow, then deepens gradually over a rise of 160..320
@@ -721,6 +862,8 @@ namespace RiverFeatures.Rivers
                         // gets its own Info along its own direction, offset (T0) by its distance ALONG THE RIVER past the apex.
                         var apex = deltaApex;
                         double rise = 160 + 160 * RiverNet.Hash01(seed, mx, mz, 730);
+                        // 1.1.0-dev.18: a Braided delta's stem is shallow (no groove) only up to the apex. 1.1.0-dev.16 kept it shallow on
+                        // past the apex, one wide shallow flood; that stretch is now braided by side channels instead (BraidNet).
                         double amp = 0.1 + 0.2 * RiverNet.Hash01(seed, mx, mz, 731), waves = 1 + Math.Floor(RiverNet.Hash01(seed, mx, mz, 732) * 3);
                         double phase = 2 * Math.PI * RiverNet.Hash01(seed, mx, mz, 733);
                         var stem = RiverNet.StemRise(net, h, i, apex, rise);
@@ -731,14 +874,35 @@ namespace RiverFeatures.Rivers
                             var dirJ = nd.UpDir;
                             DryChannels.Register(nodes[j], new DryChannels.Info
                             {
-                                Cap = ShallowBankCap(loaded, deltaPlain), RelaxUpstream = true, Groove = true, GrooveBank = GrooveBankFor(deltaExtra),
+                                Cap = ShallowBankCap(loaded, deltaPlain), RelaxUpstream = true, Groove = dk == DeltaKind.Shallow, GrooveBank = dk == DeltaKind.Shallow ? GrooveBankFor(deltaExtra) : double.NaN,
                                 Start = new Vector2d(nd.Start.X, nd.Start.Z), End = new Vector2d(nd.Start.X + dirJ.X * rise / 0.6, nd.Start.Z + dirJ.Z * rise / 0.6),
                                 T0 = t0, Amp = amp, Waves = waves, Phase = phase,
                             });
                             if (q == 0) rv.NodeSpeed.SetValue(nodes[j], 0.3f);
                         }
                     }
-                    CountOnce(ref dk == DeltaKind.Small ? ref statDeltaSmall : ref dk == DeltaKind.Shallow ? ref statDeltaShallow : ref statDeltaCarving);
+                    // 1.1.0-dev.16: braids over the delta (BraidNet): its wet arms and the stem below the apex; a Braided delta
+                    // on all of them and on the stem further up past the apex. Their side channels join the delta's banks,
+                    // depth clamp and zone (pieces). Main-stem braids (below) start past the delta's braided stretch.
+                    if (cfg.BraidsEnabled && !braidsOff)
+                    {
+                        var cstB = RiverNet.FindCoast(net, h, i, shore, cfg.DeltaShoreDepth);
+                        var sf = AddDeltaBraids(__instance, nodes, net, h, i, arms, dk, !rextActive, deltaApex, cstB?.Coast,
+                            model, gt, origin, riversMax, loaded, p => Inside(p) && InsideBy(p, regionSize, 64 + margin), pieces, mx, mz, linkPieces);
+                        if (sf != null) braidStemFrom[i] = sf.Value;
+                    }
+                    CountOnce(ref dk == DeltaKind.Small ? ref statDeltaSmall : ref dk == DeltaKind.Shallow ? ref statDeltaShallow : ref dk == DeltaKind.Braided ? ref statDeltaBraided : ref statDeltaCarving);
+                    // 1.1.0-dev.14: the delta's reach into the sea. The stem's part past the coast (Rivers starts a river out at sea,
+                    // up to 2000 blocks out) counts for the delta only up to DeltaMaxSeaReach; past it a sea clamp holds every
+                    // channel to a cut ending at sea level, tapering in over SeaTaper blocks before it.
+                    double seaReach = cfg.DeltaMaxSeaReach;
+                    var cstD = RiverNet.FindCoast(net, h, i, shore, cfg.DeltaShoreDepth);
+                    // Diagnostics: how far the old coast test (Rivers' ocean-zone edge) put this delta's coast out past the shoreline.
+                    var cstOld = RiverNet.FindCoast(net, h, i, q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold);
+                    if (cstD != null && cstOld != null) { CountOnce(ref statCoastShiftSum, (long)Math.Round((cstD.Value.Coast - cstOld.Value.Coast).Length)); CountOnce(ref statCoastShiftN); }
+                    var seaPath = cstD != null ? RiverNet.SeaPath(net, h, i, cstD.Value.Coast) : new List<P2>();
+                    P2 coastPt = seaPath.Count > 0 ? seaPath[0] : m.Start;
+                    P2 seaEnd = seaPath.Count > 0 ? RiverNet.PointAlong(seaPath, seaReach) : m.Start;
                     var look = traits.Look;
                     CountOnce(ref statDeltaLooks[(int)look]);
                     {
@@ -748,9 +912,34 @@ namespace RiverFeatures.Rivers
                         // apex to the mouth.
                         var zone = new DeltaZone { Traits = traits, Salt = (long)(RiverNet.Hash01(seed, mx, mz, 777) * long.MaxValue) };
                         foreach (var pc in pieces) zone.AddSegment(origin.X + pc.a.X, origin.Z + pc.a.Z, origin.X + pc.b.X, origin.Z + pc.b.Z, pc.size);
-                        zone.AddSegment(origin.X + ap.X, origin.Z + ap.Z, origin.X + m.Start.X, origin.Z + m.Start.Z, m.StartSize);
+                        zone.AddSegment(origin.X + ap.X, origin.Z + ap.Z, origin.X + coastPt.X, origin.Z + coastPt.Z, m.StartSize);
+                        zone.AddSegment(origin.X + coastPt.X, origin.Z + coastPt.Z, origin.X + seaEnd.X, origin.Z + seaEnd.Z, m.StartSize);
                         DeltaZones.Add(origin.X + ap.X, origin.Z + ap.Z, zone);
                         foreach (var pc in pieces) extras.Add(new LakeShapes.Obstacle(pc.a, pc.b, pc.size, pc.size));
+                    }
+                    // 1.1.0-dev.12: the delta's depth clamp (DryChannels.DepthClamp), added below to every node near it once all
+                    // features are placed: nothing inside the delta carves deeper than its own deepest channel (shallow: the
+                    // plain plus the deepest groove; carving: the river's own full depth at the mouth).
+                    if (dryOn)
+                    {
+                        var dc = new DryChannels.DepthClamp { MaxSize = Math.Max(m.StartSize, channels.Max(c => c.Size)) };
+                        if (dk == DeltaKind.Shallow) dc.Bank = ShallowBankCap(loaded, maxPlain) + GrooveBankFor(maxExtra);
+                        else if (dk == DeltaKind.Braided) dc.Bank = ShallowBankCap(loaded, maxPlain);   // wide and shallow: no groove
+                        foreach (var pc in pieces) dc.Add(pc.a.X, pc.a.Z, pc.b.X, pc.b.Z, pc.size);
+                        dc.Add(deltaApex.X, deltaApex.Z, coastPt.X, coastPt.Z, m.StartSize);
+                        dc.Add(coastPt.X, coastPt.Z, seaEnd.X, seaEnd.Z, m.StartSize);
+                        deltaClamps.Add((dc, false));
+                        // The sea clamp: capsules along the stem from the sea reach outward (their round ends start the cap at the
+                        // reach itself). Beside Rivers Extended only on River Features' own nodes: its estuary owns the river's mouth.
+                        var off = seaPath.Count > 0 ? RiverNet.PathFrom(seaPath, seaReach + m.StartSize + DryChannels.DepthClamp.Pad) : new List<P2>();
+                        if (off.Count >= 2)
+                        {
+                            if (double.IsNaN(mouthBankMax)) mouthBankMax = MouthBankCap(loaded);
+                            var sc = new DryChannels.DepthClamp { Bank = mouthBankMax, Ramp = RiverNet.SeaTaper(seaReach) };
+                            for (int k = 0; k + 1 < off.Count; k++) sc.Add(off[k].X, off[k].Z, off[k + 1].X, off[k + 1].Z, m.StartSize);
+                            deltaClamps.Add((sc, rextActive));
+                            CountOnce(ref statDeltaSeaCapped);
+                        }
                     }
                     CountOnce(ref statDeltas);
                     CountOnce(ref statDeltaChannels, channels.Count);
@@ -849,10 +1038,48 @@ namespace RiverFeatures.Rivers
                     }
                 }
 
+                // 1.1.0-dev.16: braids on main stems and large tributaries (BraidsEnabled and BraidOnRivers) over low, flat ground.
+                // Added after the deltas, oxbows and traces, which they keep clear of; past a delta they start above its braided stretch.
+                if (cfg.BraidsEnabled && cfg.BraidOnRivers && !braidsOff && (model == null || double.IsNaN(origin.X))) CountOnce(ref statBraidNoTerrain);
+                if (cfg.BraidsEnabled && cfg.BraidOnRivers && !braidsOff && model != null && !double.IsNaN(origin.X))
+                    AddRiverBraids(__instance, nodes, net, h, dry, firstAdded, model, gt, origin, riversMax, loaded, Inside, braidStemFrom);
+
+                // 1.1: alluvial fans (FansEnabled, off by default): dry distributaries from a slope-break apex, clear of every
+                // feature above; rapids (below) keep clear of them in turn.
+                if (cfg.FansEnabled && !fansOff && (model == null || double.IsNaN(origin.X))) CountOnce(ref statFanNoTerrain);
+                if (cfg.FansEnabled && !fansOff && model != null && !double.IsNaN(origin.X))
+                    AddFans(__instance, nodes, net, h, dry, firstAdded, model, origin, riversMax, Inside);
+
+                // 1.1: rapids (RapidsEnabled, on by default since 1.1.0-dev.22): no nodes are added; a shallow stony band on steep-banked nodes,
+                // clear of every feature above (braids included).
+                if (cfg.RapidsEnabled && !rapidsOff && model != null && !double.IsNaN(origin.X))
+                    AddRapids(nodes, net, h, dry, firstAdded, model, origin, loaded);
+
+                // 1.1: sandy and rocky river character (RiverCharacterEnabled, off by default): no nodes are added and nothing
+                // is carved; every wet node of the river tree gets a rockiness for the chunk pass (CharacterZones).
+                if (cfg.RiverCharacterEnabled && !characterOff && (model == null || double.IsNaN(origin.X))) CountOnce(ref statCharNoTerrain);
+                if (cfg.RiverCharacterEnabled && !characterOff && model != null && !double.IsNaN(origin.X))
+                    AddCharacter(nodes, net, h, dry, model, origin, riversMax);
+
                 // Every node this postfix added (delta channels, oxbows, traces) is marked as River Features' own, so Rivers
                 // Extended's estuary extension does not take these unparented chains for river mouths (RextMouthPrefix).
                 for (int k = firstAdded; k < nodes.Count; k++) MarkOwn(nodes[k]);
 
+                // 1.1.0-dev.12: delta depth clamps on every node of this river that comes near a delta (tributaries, trace
+                // pockets and backwaters, the stem, the arms themselves), so no node carves a pit into the delta.
+                if (deltaClamps.Count > 0)
+                {
+                    var all = rv.Read(nodes);
+                    for (int k = 0; k < all.Count && k < nodes.Count; k++)
+                    {
+                        var n = all[k];
+                        double w = Math.Max(n.StartSize, n.EndSize);
+                        bool any = false;
+                        foreach (var (dc, ownOnly) in deltaClamps)
+                            if ((!ownOnly || k >= firstAdded) && dc.Near(n.Start.X, n.Start.Z, n.End.X, n.End.Z, w)) { DryChannels.AddClamp(nodes[k], dc); any = true; }
+                        if (any) CountOnce(ref statDeltaClamped);
+                    }
+                }
                 // Flight test 16: every channel of this river (with its deltas, oxbows and traces) into the world river index,
                 // which lakes from lakes.json keep their distance from.
                 if (!double.IsNaN(origin.X))
@@ -862,13 +1089,258 @@ namespace RiverFeatures.Rivers
             catch (Exception e) { Fail(e); }
         }
 
+        static long statFans, statFanChannels, statFanOutside, statFanNoTerrain;
+        static readonly FanStats fanStats = new FanStats();
+        static volatile bool fansOff;
+
+        /// <summary>
+        /// 1.1: alluvial fans on this river (Fans.Plan). The slope break is read on the landform away from Rivers' flattened
+        /// valley (TerrainModel.At with edgeDistance = MaxValleyWidth) along the node's carved path (RiversAdapter.Polyline).
+        /// Distributaries are dry channels (DryChannels' dry cap: floor above the sea, never water), so they cannot carry the
+        /// stream's water anywhere or put anything into its wet channel; the chunk pass lays the gravel and sand cone
+        /// (FanZones / FanSurface). Isolated: a failure switches only fans off for the session.
+        /// </summary>
+        static void AddFans(object river, IList nodes, List<NetNode> net, Hierarchy h, bool[] dry, int firstAdded, TerrainModel model,
+            P2 origin, float riversMax, System.Func<P2, bool> inside)
+        {
+            try
+            {
+                if (!dryOn) return;
+                var all = rv.Read(nodes);
+                var keep = new List<P2>();
+                var added = new List<LakeShapes.Obstacle>();
+                for (int k = firstAdded; k < all.Count; k++)
+                {
+                    keep.Add(all[k].Start); keep.Add(all[k].End);
+                    added.Add(new LakeShapes.Obstacle(all[k].Start, all[k].End, all[k].StartSize, all[k].EndSize));
+                }
+                var o = cfg.Fans();
+                var run = new FanStats();
+                double Clear(List<P2> pts, float size, P2 apex)
+                {
+                    var pieces = new List<LakeShapes.Piece>();
+                    for (int k = 0; k + 1 < pts.Count; k++) pieces.Add(new LakeShapes.Piece(pts[k], pts[k + 1], size, size, k - 1));
+                    double best = double.PositiveInfinity;
+                    if (added.Count > 0) best = Math.Min(best, LakeShapes.Clearance(pieces, added, pts[0], 0));
+                    if (currentRegion != null)
+                    {
+                        var mid = pts[pts.Count / 2];
+                        // Every channel of the region, this river's own too; only its own channel at the apex is exempt.
+                        var obs = rv.ObstaclesNear(currentRegion, river, null, mid, 600, riversMax);
+                        if (obs.Count > 0) best = Math.Min(best, LakeShapes.Clearance(pieces, obs, apex, riversMax + 16));
+                    }
+                    return best;
+                }
+                double Ground(P2 p) => model.At(origin.X + p.X, origin.Z + p.Z, model.MaxValleyWidth, out _, out double hi) ? hi : double.NaN;
+                var fans = Fans.Plan(net, h, dry, o, i => i < nodes.Count ? rv.Polyline(nodes[i]) : null, Ground, keep, Clear,
+                    (i, salt) => RiverNet.Hash01(seed, (long)net[i].Start.X, (long)net[i].Start.Z, 1500 + salt), run);
+                if (!repeatBuild) fanStats.Add(run);
+                foreach (var f in fans)
+                {
+                    if (!f.Channels.All(ch => ch.All(inside))) { CountOnce(ref statFanOutside); continue; }
+                    float speed = 1f;
+                    try { speed = Convert.ToSingle(rv.NodeSpeed.GetValue(nodes[f.Node])); } catch (Exception) { }
+                    foreach (var ch in f.Channels)
+                    {
+                        int before = nodes.Count;
+                        rv.AddChain(river, ch, f.Size, seed, speed);
+                        for (int k = before; k < nodes.Count; k++) DryChannels.Register(nodes[k], new DryChannels.Info());
+                    }
+                    CountOnce(ref statFans); CountOnce(ref statFanChannels, f.Channels.Count);
+                    LogOnce(origin.X + f.Apex.X, origin.Z + f.Apex.Z, "fan");
+                    FanZones.Add(new FanZone(origin.X + f.Apex.X, origin.Z + f.Apex.Z, f.Flow.X, f.Flow.Z, f.Radius, f.Spread + 10));
+                }
+            }
+            catch (Exception e)
+            {
+                fansOff = true;
+                sapi?.Logger.Warning("[RiverFeatures] {0}", "alluvial fans failed and are off for the rest of the session (everything else keeps working): " + e);
+            }
+        }
+
+        /// <summary>One delta arm as added to the river: its nodes [First, End) in river.nodes, sea end first.</summary>
+        readonly record struct DeltaArm(int First, int End, float Size, float Speed, bool Dry, bool Shallow);
+
+        static long statRapids;
+        static volatile bool rapidsOff;
+
+        /// <summary>
+        /// 1.1: rapids on this river (Rapids.Plan). Rivers' water is always at sea level, so a rapid is a band where the bed
+        /// rises to BedDepth blocks under the water: the node's bank factor is capped with a band profile (DryChannels, the
+        /// same hook as dry and shallow channels) that ramps back at most one block per block, and the chunk pass lays cobbles
+        /// and boulders there (RapidZones / RapidSurface). Nodes that already have a depth cap (dry rivers, delta stems, mouth
+        /// fades) are left alone. Isolated: a failure switches only rapids off for the session.
+        /// </summary>
+        static void AddRapids(IList nodes, List<NetNode> net, Hierarchy h, bool[] dry, int firstAdded, TerrainModel model, P2 origin, object loaded)
+        {
+            try
+            {
+                var all = rv.Read(nodes);
+                var keep = new List<P2>();
+                for (int k = firstAdded; k < all.Count; k++) { keep.Add(all[k].Start); keep.Add(all[k].End); }
+                var o = cfg.Rapids();
+                double SlopeOf(int i)
+                {
+                    var n = net[i];
+                    var line = new List<P2> { n.Start, n.End };
+                    double off = Math.Max(n.StartSize, n.EndSize) + o.BankMargin, worst = double.NaN;
+                    foreach (int side in new[] { 1, -1 })
+                    {
+                        if (!TerrainRules.SlopeAlong(Polylines.Offset(line, side * off), model, origin, o.BankMargin, out double max, out _)) return double.NaN;
+                        worst = double.IsNaN(worst) ? max : Math.Max(worst, max);
+                    }
+                    return worst;
+                }
+                var rapids = Rapids.Plan(net, h, o, SlopeOf, keep,
+                    i => (i < dry.Length && dry[i]) || i >= nodes.Count || DryChannels.Has(nodes[i]),
+                    (i, salt) => RiverNet.Hash01(seed, (long)net[i].Start.X, (long)net[i].Start.Z, 1200 + salt));
+                int above = Math.Max(1, sapi.WorldManager.MapSizeY - Vintagestory.ServerMods.TerraGenConfig.seaLevel);
+                foreach (var r in rapids)
+                {
+                    var n = net[r.Node];
+                    // Channel first: the rapid follows the centre line Rivers carves (its jittered segments), the same path
+                    // for the bed (Layer B) and the rocks (Layer C).
+                    var path = new RapidPath(rv.Polyline(nodes[r.Node]));
+                    double aAlong = r.BandFrom - r.RampIn, bandFrom = r.BandFrom, bandTo = r.BandTo, total = r.RampIn + (r.BandTo - r.BandFrom) + r.RampOut;
+                    if (dryOn)
+                        DryChannels.Register(nodes[r.Node], new DryChannels.Info
+                        {
+                            Band = true, Cap = Rapids.BedCap(HeightBoost(loaded), above, o.BedDepth),
+                            Corridor = r.Corridor, CorridorFrom = aAlong, BankPerBlock = 1.0 / above, Path = path,
+                            Start = new Vector2d(n.Start.X, n.Start.Z), End = new Vector2d(n.End.X, n.End.Z),
+                            BandFrom = bandFrom, BandTo = bandTo,
+                            RateIn = Rapids.RisePerBlock(r.RampIn, above), RateOut = Rapids.RisePerBlock(r.RampOut, above),
+                        });
+                    var a = path.PointAtAlong(aAlong) + origin; var b = path.PointAtAlong(aAlong + total) + origin;
+                    var mid = path.PointAtAlong((bandFrom + bandTo) * 0.5) + origin;
+                    RapidZones.Add(mid.X, mid.Z, new RapidZone(a.X, a.Z, b.X, b.Z, bandFrom - aAlong, bandTo - aAlong, r.Size, r.Corridor,
+                        path.Offset(origin), aAlong, total));
+                    CountOnce(ref statRapids);
+                    LogOnce(mid.X, mid.Z, "rapids");
+                }
+            }
+            catch (Exception e)
+            {
+                rapidsOff = true;
+                sapi?.Logger.Warning("[RiverFeatures] {0}", "rapids failed and are off for the rest of the session (everything else keeps working): " + e);
+            }
+        }
+
+        static long statCharSandy, statCharMixed, statCharRocky, statCharNoTerrain;
+        static volatile bool characterOff;
+
+        /// <summary>
+        /// 1.1: river character of this river's nodes (RiverCharacter, Layer A). For every node of the river tree (not lakes,
+        /// not River Features' own channels; dry nodes take part in the smoothing but get no zone): the mean ground slope
+        /// along both banks and the ground height above the sea beside the valley, both on the terrain estimate along the
+        /// node's carved centre line (RiversAdapter.Polyline), with its size, its distance from the sources and a per-node
+        /// hash, give a rockiness 0..1; the ends are averaged with the neighbouring nodes (RiverCharacter.Joints). The chunk
+        /// pass lays the surface (CharacterZones / RiverCharacterSurface). Registered on every build of the region (a rebuilt
+        /// region replaces its zones), as rapids are. Isolated: a failure switches only river character off for the session.
+        /// </summary>
+        static void AddCharacter(IList nodes, List<NetNode> net, Hierarchy h, bool[] dry, TerrainModel model, P2 origin, float riversMax)
+        {
+            try
+            {
+                int n = Math.Min(net.Count, nodes.Count);
+                var value = new double[net.Count];
+                var lines = new List<P2>[net.Count];
+                for (int i = 0; i < net.Count; i++)
+                {
+                    value[i] = double.NaN;
+                    if (i >= n || net[i].IsLake) continue;
+                    var nd = net[i];
+                    var line = rv.Polyline(nodes[i]);
+                    lines[i] = line;
+                    double half = Math.Max(nd.StartSize, nd.EndSize);
+                    double off = half + 8, slope = double.NaN;
+                    // Mean ground slope along both banks (the steeper side counts).
+                    foreach (int side in new[] { 1, -1 })
+                        if (TerrainRules.SlopeAlong(Polylines.Offset(line, side * off), model, origin, 8, out _, out double mean, 16))
+                            slope = double.IsNaN(slope) ? mean : Math.Max(slope, mean);
+                    // Valley relief: ground above the sea 32 blocks out from the channel edge, at a few points along the node.
+                    double rel = 0; int cnt = 0;
+                    for (int k = 0; k < line.Count; k++)
+                    {
+                        if (!model.At(origin.X + line[k].X, origin.Z + line[k].Z, 32, out _, out double hi)) continue;
+                        rel += hi - model.SeaLevel; cnt++;
+                    }
+                    double relief = cnt > 0 ? rel / cnt : double.NaN;
+                    double hash = RiverNet.Hash01(seed, (long)nd.Start.X, (long)nd.Start.Z, 1700);
+                    value[i] = RiverCharacter.Rockiness(slope, relief, half / Math.Max(1f, riversMax), RiverCharacter.Headwater(h, i), hash, cfg.RiverCharacterRockyBias);
+                }
+                var ends = RiverCharacter.Joints(net, h, value);
+                for (int i = 0; i < n; i++)
+                {
+                    if (double.IsNaN(value[i]) || lines[i] == null || (i < dry.Length && dry[i])) continue;
+                    var nd = net[i];
+                    var world = new List<P2>(lines[i].Count);
+                    foreach (var p in lines[i]) world.Add(p + origin);
+                    CharacterZones.Add(new CharacterZone(world, nd.StartSize, nd.EndSize, ends[i].start, ends[i].end,
+                        RiverCharacter.BankWidth(cfg.RiverCharacterBankWidth, 1, 0) + RiverCharacterSurface.ZoneSlack));
+                    var kind = RiverCharacter.Classify(value[i]);
+                    CountOnce(ref kind == RiverCharacterKind.Sandy ? ref statCharSandy : ref kind == RiverCharacterKind.Rocky ? ref statCharRocky : ref statCharMixed);
+                    if (!repeatBuild)
+                    {
+                        var mid = world[world.Count / 2];
+                        FeatureLog.AddOncePerCell(mid.X, mid.Z, "river-" + kind.ToString().ToLowerInvariant(), 512);
+                    }
+                }
+            }
+            catch (Exception e)
+            {
+                characterOff = true;
+                sapi?.Logger.Warning("[RiverFeatures] {0}", "river character failed and is off for the rest of the session (everything else keeps working): " + e);
+            }
+        }
+
+        /// <summary>Whether the chunk pass lays sandy and rocky river beds and banks (RiverCharacterSurface; 1.1, RiverCharacterEnabled).</summary>
+        public static bool CharacterSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.RiverCharacterEnabled && rv != null;
+
+        /// <summary>RiverCharacterBankWidth of the loaded config (3 when none).</summary>
+        public static double CharacterBankWidth => cfg?.RiverCharacterBankWidth ?? 3;
+
+        /// <summary>Rivers' heightBoost (8 when it cannot be read).</summary>
+        static int HeightBoost(object riversConfig)
+        {
+            int boost = 8;
+            try { var f = riversConfig?.GetType().GetField("heightBoost"); if (f != null) boost = Convert.ToInt32(f.GetValue(riversConfig)); } catch (Exception) { }
+            return boost;
+        }
+
+        /// <summary>
+        /// Bank-factor cap that leaves <paramref name="waterDepth"/> blocks of water over a braid side channel's bed
+        /// (Rapids.BedCap: bed top at sea - 1 - depth). Before 1.1.0-dev.2 this was (heightBoost + depth) / aboveSea, which put
+        /// the bed top one block too high: 1-deep side channels had no water and 2-deep ones only one block.
+        /// </summary>
+        static double BedBankCap(object riversConfig, int waterDepth)
+        {
+            int above = Math.Max(1, sapi.WorldManager.MapSizeY - Vintagestory.ServerMods.TerraGenConfig.seaLevel);
+            return Rapids.BedCap(HeightBoost(riversConfig), above, waterDepth);
+        }
+
+
         static bool InsideBy(P2 p, int regionSize, double margin) => p.X > margin && p.Z > margin && p.X < regionSize - margin && p.Z < regionSize - margin;
 
-        static long statDeltaRolled, statDeltaPlaced, statBranchTrimmed, statOxbowsMoved, statOxbowsNoSpot, statDeltaDryChannels, statTraceChannel, statTraceBackwater, statTracePocket;
+        static long statBraidedLinks, statDeltaRolledSmall, statDeltaRolledCarving, statDeltaRolledShallow, statDeltaRolledBraided, statDeltaBraided, statDeltaNarrowArms, statDeltaClamped, statDeltaSeaCapped, statCoastShiftSum, statCoastShiftN;
+        static long statDeltaRolled, statDeltaPlaced, statBranchTrimmed, statOxbowsMoved, statOxbowsNoSpot, statDeltaDryChannels, statDeltaStemNarrowed, statTraceChannel, statTraceBackwater, statTracePocket;
         static readonly long[] statDeltaLooks = new long[6];
+        /// <summary>1.1.0-dev.16: river mouths by delta outcome (RiverNet.DeltaOutcome; arm outcomes count every arm tried).</summary>
+        static readonly long[] statDeltaOutcome = new long[Enum.GetValues(typeof(DeltaOutcome)).Length];
 
         /// <summary>Whether the chunk pass gives delta banks their character (DeltaSurface).</summary>
         public static bool DeltaSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.DeltaSurface && rv != null;
+
+        /// <summary>Whether the chunk pass lays gravel bars in braided reaches (BraidSurface; 1.1, BraidsEnabled).</summary>
+        /// <summary>1.1.0-dev.12: whether braids are switched on in the config (for the /rffind braid hint).</summary>
+        public static bool BraidsConfigured => cfg != null && cfg.BraidsEnabled;
+        public static bool BraidSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.BraidsEnabled && rv != null;
+
+        /// <summary>Whether the chunk pass lays fan cones (FanSurface; 1.1, FansEnabled).</summary>
+        public static bool FanSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.FansEnabled && rv != null;
+
+        /// <summary>Whether the chunk pass lays cobbles and boulders at rapids (RapidSurface; 1.1, RapidsEnabled).</summary>
+        public static bool RapidSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.RapidsEnabled && rv != null;
 
         static volatile bool dryOn;
 

@@ -79,6 +79,13 @@ namespace RiverFeatures.Rivers
             return DeltaLook.Sandy;
         }
 
+        /// <summary>
+        /// 1.1.0-dev.18: the traits of a Braided delta: mud banks become sand and plants stay sparse (at most 0.45, under the
+        /// overgrown look), so it reads as channels between sand and gravel bars, not a reedy marsh. Moisture and size are kept. Pure.
+        /// </summary>
+        public static DeltaTraits ForBraided(DeltaTraits t)
+            => t with { Bank = t.Bank == DeltaBank.Mud ? DeltaBank.Sand : t.Bank, Vegetation = Math.Min(t.Vegetation, 0.45) };
+
         /// <summary>Whether distributary <paramref name="b"/> of a delta with these traits carries no water (pure, by hash).</summary>
         public static bool ChannelDry(DeltaTraits t, double h)
         {
