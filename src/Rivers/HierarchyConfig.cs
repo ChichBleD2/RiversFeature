@@ -104,6 +104,8 @@ namespace RiverFeatures.Rivers
         /// blocks above the sea (so deltas form on low coastal plains, not through coastal hills).
         /// </summary>
         public double DeltaMaxRise = 6;
+        /// <summary>1.1: least land (blocks) between neighbouring delta arms, and between an arm and the main stem; arms leave the apex at angles wide enough for it.</summary>
+        public double DeltaArmGap = 16;
         /// <summary>Flight test 9: delta types. Small = a simple mouth with a short two-channel delta; Shallow = a long, wide, slow delta whose channels (and the river's last stretch) are at most ShallowDeltaDepth deep with gentle banks; the rest carve the full delta.</summary>
         public double DeltaSmallShare = 0.334; // flight test 11: a third each (small, shallow, carving)
         public double DeltaShallowShare = 0.333;
@@ -266,6 +268,7 @@ namespace RiverFeatures.Rivers
             HeadwaterMinSpeed = Clamp(HeadwaterMinSpeed, 0.05, 1.0, 0.25);
             TerrainNoiseShare = Clamp(TerrainNoiseShare, 0, 1, 1);
             DeltaMaxRise = Clamp(DeltaMaxRise, 0, 200, 6);
+            DeltaArmGap = Clamp(DeltaArmGap, 0, 64, 16);
             DeltaSmallShare = Clamp(DeltaSmallShare, 0, 1, 0.334);
             DeltaShallowShare = Clamp(DeltaShallowShare, 0, 1 - DeltaSmallShare, 0.333);
             ShallowDeltaGrooveDepth = Clamp(ShallowDeltaGrooveDepth, 0, 6, 3);
@@ -325,6 +328,7 @@ namespace RiverFeatures.Rivers
             Chance = DeltaChance, MinRiverSize = DeltaMinRiverSize, MinBranches = DeltaMinBranches, MaxBranches = DeltaMaxBranches,
             SpreadDegrees = DeltaSpreadDegrees, MinLength = DeltaMinLength, MaxLength = DeltaMaxLength, WidthShare = DeltaWidthShare,
             MinBranchSize = TributaryMinSize, SmallShare = DeltaSmallShare, ShallowShare = DeltaShallowShare,
+            ArmGap = DeltaArmGap,
         };
 
         public OxbowOptions Oxbow() => new OxbowOptions

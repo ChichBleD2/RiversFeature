@@ -32,6 +32,14 @@
   `BraidMinWidthShare` (0.6), `BraidMaxSlope` (0.02), `BraidValleyFlatWidth` (2) and `BraidMinReach` (300).
 
 ### Changed
+- Deltas split into arms. The river no longer runs on at full width through its delta with thin channels hugging it: at
+  the apex it divides into arms that leave to the left and right at clear angles (at least 20 degrees from the main
+  stem, at most 58 from the sea direction), each with its own mouth. The main stem past the apex narrows to about one
+  arm's width (mouth width / sqrt(channels), 1.15..2 x an arm), so the arms are balanced. Arms keep at least
+  `DeltaArmGap` (new key, default 16) blocks of land from each other and from the stem's real course, only move
+  apart toward the sea, and their meanders are checked against each other and the stem, so no two arms run side by side
+  or merge again. An arm that cannot keep the gap is left out. With Rivers Extended installed the stem keeps its
+  width (its estuary owns the river mouth). New chunks only. Version 1.1.0-dev.9.
 - Alluvial fans are paused: `FansEnabled` stays off by default (no upgrade turns it on) and with it off no fan code runs
   in world generation. Dry rivers are no longer fan sources unless the new key `FanFromDryRivers` (default `false`) is
   on. The file format version is now 12.

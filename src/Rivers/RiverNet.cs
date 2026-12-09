@@ -267,8 +267,19 @@ namespace RiverFeatures.Rivers
         public static List<Channel> CoastDelta(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth, float riversMaxSize, DeltaOptions o,
             Func<P2, double> ocean, double threshold, Func<List<P2>, bool> tooHigh, Func<int, double> rnd, out P2 apexOut, out int rolled,
             double overshoot = 24, double scale = 1.0, double branching = 0.5)
+            => CoastDelta(nodes, h, mouth, riversMaxSize, o, ocean, threshold, tooHigh, rnd, out apexOut, out rolled, out _, overshoot, scale, branching);
+
+        /// <summary>
+        /// As above; <paramref name="stemSize"/> is the main stem's half-width past the apex (1.1 delta arms,
+        /// <see cref="DeltaStemSize"/>), which the caller applies with <see cref="NarrowStem"/>; the mouth's own size when no
+        /// delta is made.
+        /// </summary>
+        public static List<Channel> CoastDelta(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth, float riversMaxSize, DeltaOptions o,
+            Func<P2, double> ocean, double threshold, Func<List<P2>, bool> tooHigh, Func<int, double> rnd, out P2 apexOut, out int rolled,
+            out float stemSize, double overshoot = 24, double scale = 1.0, double branching = 0.5)
         {
             apexOut = default; rolled = 0;
+            stemSize = mouth >= 0 && mouth < nodes.Count ? nodes[mouth].StartSize : 0;
             // Stage 2 (DeltaTraits): scale stretches the delta (apex distance x scale, width x sqrt(scale), spread x 0.7..1.3)
             // and branching adds or removes one distributary; scale 1 / branching 0.5 is exactly the delta before stage 2.
             scale = double.IsNaN(scale) ? 1 : Math.Clamp(scale, 0.3, 2.5);
@@ -328,30 +339,38 @@ namespace RiverFeatures.Rivers
             // finger (too broad and flat); now 0.6 x, so the deep groove in its middle reads as the channel.
             float size = Math.Max(o.MinBranchSize, m.StartSize * o.WidthShare * (kind == DeltaKind.Small ? 0.7f : kind == DeltaKind.Shallow ? 0.6f : 1f) * (float)Math.Sqrt(scale));
             float speed = kind == DeltaKind.Shallow ? 0.3f : 1f;
-            int pairs = (k2 + 1) / 2;
-            // Flight test 17b: start points ACROSS the river plus smaller-angle retries (16b/17) crammed nearly parallel channels
-            // into the mouth, crossing and overlapping (-6955,-4352 and -10313,11290). Rolled back to ONE start, the apex centre
-            // line, with spacing enforced: every channel stays at least MinBranchSeparation degrees from every other channel
-            // and from the main stem's own course to the sea (angle 0). A channel whose rolled angle fails gets one alternative
-            // at 0.75 x that angle, only if it still keeps that spacing; otherwise it is dropped, never squeezed in.
-            var placedAng = new List<double> { 0.0 };   // the main stem continues along seaDir
-            for (int b = 0; b < k2; b++)
+            // 1.1 delta arms: the main stem kept its full width past the apex and the distributaries left it 12..30 degrees
+            // apart, so they ran beside it, nearly parallel, for most of their way to the sea (one wide river with thin
+            // channels hugging it). Now the delta is a set of arms: the stem past the apex narrows to about one arm's width
+            // (DeltaStemSize), and every arm leaves the apex at an angle wide enough that a full ArmGap of land lies between it
+            // and its neighbours (and the stem) within ArmClearance of the apex. Arms on one side fan out at increasing angles
+            // from one point, so they only ever move apart: none can meet another again. An arm that would come too close to
+            // the stem's real (bending) course, leave more than MaxArmDegrees from the sea direction, or not reach the sea is
+            // dropped, never squeezed in.
+            stemSize = DeltaStemSize(m.StartSize, size, k2 + 1, o.MinBranchSize);
+            double armGap = double.IsNaN(o.ArmGap) ? 16 : Math.Max(0, o.ArmGap);
+            double clearAt = ArmClearance(apexDist);
+            double stemAng = Math.Max(MinStemDegrees, SeparationDegrees(size + stemSize + armGap, clearAt));
+            double armSep = Math.Max(MinBranchSeparation, SeparationDegrees(2.0 * size + armGap, clearAt));
+            int nPlus = flip ? k2 / 2 : (k2 + 1) / 2;
+            var sideAngles = new[] { SideAngles(nPlus, stemAng, armSep, spread, b => rnd(10 + 2 * b)), SideAngles(k2 - nPlus, stemAng, armSep, spread, b => rnd(11 + 2 * b)) };
+            var stemLine = new List<P2>(path);
+            // The apex lies on an 8-block step at or past apexDist: the run to the sea is measured from where it really is.
+            double reachBase = Math.Max(apexDist, (apex.Value - coast.Value).Length);
+            int most = Math.Max(sideAngles[0].Count, sideAngles[1].Count);
+            for (int ring = 0; ring < most; ring++)
             {
-                double side = (b % 2 == 0) != flip ? 1 : -1;
-                int ring = b / 2 + 1;
-                double mag = spread * (0.35 + 0.65 * ring / pairs) + (rnd(10 + b) - 0.5) * (spread / (2.0 * k2));
-                // Flight test 16 (-17511,30106): at most 65 degrees from the sea direction, and the sea must come within 1.4 x
-                // the straight distance at that angle (at most 2 x the apex distance); a channel along the coast is dropped.
-                double ang0 = Math.Min(mag, 65);
-                foreach (double af in new[] { 1.0, 0.75 })
+                for (int si = 0; si < 2; si++)
                 {
-                    double ang = ang0 * af;
-                    double sa = side * ang;
-                    bool tooClose = false;
-                    foreach (double pa in placedAng) if (Math.Abs(pa - sa) < MinBranchSeparation) { tooClose = true; break; }
-                    if (tooClose) continue;
+                    // Inner arms first, alternating sides, the first arm on the + side unless flipped (as before).
+                    int sideIdx = flip ? 1 - si : si;
+                    if (ring >= sideAngles[sideIdx].Count) continue;
+                    double ang = sideAngles[sideIdx][ring];
+                    double sa = sideIdx == 0 ? ang : -ang;
                     var dir = seaDir.Rotated(sa);
-                    double maxRun = Math.Min(2.0, 1.4 / Math.Max(0.4, Math.Cos(ang * Math.PI / 180))) * apexDist;
+                    // Flight test 16 (-17511,30106): the sea must come within 1.4 x the straight distance at that angle (at
+                    // most 2 x the apex distance); a channel along the coast is dropped.
+                    double maxRun = Math.Min(2.0, 1.4 / Math.Max(0.4, Math.Cos(ang * Math.PI / 180))) * reachBase;
                     var pts = new List<P2> { apex.Value };
                     P2 end = apex.Value; bool reached = false;
                     for (double t = Step; t <= maxRun; t += Step)
@@ -360,13 +379,180 @@ namespace RiverFeatures.Rivers
                         pts.Add(end);
                         if (ocean(end) >= threshold) { reached = true; end = apex.Value + dir * (t + overshoot); pts.Add(end); break; }
                     }
-                    if (!reached || (tooHigh != null && tooHigh(pts))) continue;
+                    if (!reached) continue;
+                    if (!PathClear(pts, size, stemLine, stemSize, apex.Value, armGap, Math.Sin(ang * Math.PI / 180))) continue;
+                    if (tooHigh != null && tooHigh(pts)) continue;
                     list.Add(new Channel(end, apex.Value, size, kind, speed));
-                    placedAng.Add(sa);
-                    break;
                 }
             }
+            if (list.Count == 0) stemSize = m.StartSize;
             return list;
+        }
+
+        /// <summary>1.1 delta arms: least angle (degrees) between an arm and the main stem's course to the sea.</summary>
+        public const double MinStemDegrees = 20;
+        /// <summary>
+        /// Arms stay within this angle (degrees) of the sea direction (flight test 16: no channels along the coast). An arm
+        /// must reach the sea within 2 x the apex distance, which on a straight coast fails past 60 degrees.
+        /// </summary>
+        public const double MaxArmDegrees = 58;
+
+        /// <summary>
+        /// 1.1 delta arms: distance from the apex (blocks) by which neighbouring arms must be a full ArmGap of land apart:
+        /// 0.6 x the apex distance, at least 64. Pure.
+        /// </summary>
+        public static double ArmClearance(double apexDist) => Math.Max(64, 0.6 * apexDist);
+
+        /// <summary>
+        /// Angle (degrees) two straight channels leaving one point need so their centre lines are <paramref name="centreGap"/>
+        /// apart at distance <paramref name="at"/>: asin(centreGap / at); 90 when that cannot be reached. Pure.
+        /// </summary>
+        public static double SeparationDegrees(double centreGap, double at)
+        {
+            if (!(at > 0)) return 90;
+            double r = centreGap / at;
+            return r >= 1 ? 90 : r <= 0 ? 0 : Math.Asin(r) * 180 / Math.PI;
+        }
+
+        /// <summary>
+        /// 1.1 delta arms: the main stem's width (half-width, as Rivers' sizes) past the apex, so it reads as one of
+        /// <paramref name="channels"/> balanced arms instead of the full river with thin channels beside it:
+        /// mouth / sqrt(channels), between 1.15 and 2 x an arm (the stem stays the main arm, but not a river beside brooks),
+        /// at least the least branch size, at most the mouth. Pure.
+        /// </summary>
+        public static float DeltaStemSize(float mouthSize, float armSize, int channels, float minSize)
+        {
+            double w = Math.Clamp(mouthSize / Math.Sqrt(Math.Max(1, channels)), armSize * 1.15, armSize * 2.0);
+            return (float)Math.Clamp(w, Math.Min(minSize, mouthSize), mouthSize);
+        }
+
+        /// <summary>
+        /// 1.1 delta arms: the angles (degrees from the stem, ascending) of <paramref name="n"/> arms on one side: the first
+        /// at least <paramref name="stemAng"/>, each next at least <paramref name="armSep"/> further out, spread toward
+        /// <paramref name="spread"/>, jittered without breaking either spacing; arms that would pass
+        /// <see cref="MaxArmDegrees"/> are left out. rnd(b) in [0, 1). Pure.
+        /// </summary>
+        public static List<double> SideAngles(int n, double stemAng, double armSep, double spread, Func<int, double> rnd)
+        {
+            var a = new List<double>();
+            if (n <= 0 || stemAng > MaxArmDegrees) return a;
+            int fit = 1 + (int)Math.Floor((MaxArmDegrees - stemAng) / Math.Max(1e-6, armSep) + 1e-9);
+            n = Math.Min(n, fit);
+            double outer = Math.Min(MaxArmDegrees, Math.Max(stemAng + (n - 1) * armSep, spread));
+            if (n == 1)
+            {
+                // A lone arm on its side: somewhere in the inner half of the fan.
+                a.Add(Math.Min(MaxArmDegrees, stemAng + rnd(0) * 0.5 * Math.Max(0, outer - stemAng)));
+                return a;
+            }
+            double spacing = Math.Max(armSep, (outer - stemAng) / (n - 1));
+            double slack = Math.Max(0, Math.Min(spacing - armSep, MaxArmDegrees - (stemAng + (n - 1) * spacing)));
+            for (int b = 0; b < n; b++)
+            {
+                // Jitter only outward, by at most 0.45 x the slack: neighbours stay at least armSep apart.
+                double ang = stemAng + b * spacing + rnd(b) * 0.45 * slack;
+                if (ang > MaxArmDegrees + 1e-9) break;
+                a.Add(ang);
+            }
+            return a;
+        }
+
+        /// <summary>
+        /// 1.1 delta arms: whether channel <paramref name="a"/> (half-width <paramref name="sizeA"/>) keeps clear of channel
+        /// <paramref name="b"/> (half-width <paramref name="sizeB"/>), both leaving <paramref name="apex"/>. At distance s from
+        /// the apex, a's centre line must lie at least min(sizeA + sizeB + gap, 0.75 x s x sinAngle) from b's (sinAngle: the
+        /// sine of the angle between their straight courses), so they may share the fork but never run alongside or meet
+        /// again further on. Checks a's points and the middles of its pieces. Pure.
+        /// </summary>
+        public static bool PathClear(IReadOnlyList<P2> a, float sizeA, IReadOnlyList<P2> b, float sizeB, P2 apex, double gap, double sinAngle)
+        {
+            if (a == null || b == null || b.Count == 0) return true;
+            double full = sizeA + sizeB + Math.Max(0, gap);
+            bool Ok(P2 p)
+            {
+                double s = (p - apex).Length;
+                double need = Math.Min(full, 0.75 * s * Math.Max(0, sinAngle));
+                if (need <= 0) return true;
+                double d = b.Count == 1 ? (p - b[0]).Length : double.MaxValue;
+                for (int k = 0; k + 1 < b.Count; k++) d = Math.Min(d, DistToSegment(p, b[k], b[k + 1]));
+                return d >= need - 1e-6;
+            }
+            for (int k = 0; k < a.Count; k++)
+            {
+                if (!Ok(a[k])) return false;
+                if (k + 1 < a.Count && !Ok((a[k] + a[k + 1]) * 0.5)) return false;
+            }
+            return true;
+        }
+
+        /// <summary>The main stem as a polyline from the mouth's Start upstream (at most 12 nodes). Pure.</summary>
+        public static List<P2> StemLine(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth)
+        {
+            var path = new List<P2>();
+            if (mouth < 0 || mouth >= nodes.Count) return path;
+            path.Add(nodes[mouth].Start);
+            for (int i = mouth, k = 0; i >= 0 && k < 12; i = h.MainChild[i], k++) path.Add(nodes[i].End);
+            return path;
+        }
+
+        /// <summary>
+        /// 1.1 delta arms: each arm's course, fork to sea (the caller reverses it into a chain). As flight tests 17/18, a
+        /// gentle meander (capped by the angle to the nearest neighbour), else a barely curved one (cap 0.03), else the
+        /// straight line; a curve is taken only if <paramref name="tooHigh"/> passes it AND it keeps clear
+        /// (<see cref="PathClear"/>) of the stem and of every other arm (the courses already chosen, and the straight lines of
+        /// the arms still to come, which CoastDelta placed clear). The straight line is always kept. Pure.
+        /// </summary>
+        public static List<List<P2>> ArmPaths(IReadOnlyList<Channel> channels, IReadOnlyList<P2> stemLine, float stemSize, P2 apex, P2 stemDir,
+            double gap, Func<int, Func<int, double>> rndFor, Func<List<P2>, bool> tooHigh)
+        {
+            var result = new List<List<P2>>();
+            static P2 Dir(Channel c) => (c.Start - c.End).Normalized();
+            double Sin(P2 u, P2 v) => Math.Abs(P2.Cross(u.Normalized(), v.Normalized()));
+            for (int i = 0; i < channels.Count; i++)
+            {
+                var c = channels[i];
+                var straight = new List<P2> { c.End, c.Start };
+                double near = NearestChannelAngle(channels, i, stemDir);
+                var rnd = rndFor(i);
+                List<P2> chosen = null;
+                foreach (double cap in new[] { MeanderCap(near), 0.03 })
+                {
+                    var cand = Meander(c.End, c.Start, rnd, cap);
+                    if (cand.Count <= 2) break;
+                    if (tooHigh != null && tooHigh(cand)) continue;
+                    bool ok = PathClear(cand, c.Size, stemLine, stemSize, apex, gap, Sin(Dir(c), stemDir));
+                    for (int j = 0; ok && j < channels.Count; j++)
+                    {
+                        if (j == i) continue;
+                        var other = j < i ? result[j] : new List<P2> { channels[j].End, channels[j].Start };
+                        double sj = Sin(Dir(c), Dir(channels[j]));
+                        ok = PathClear(cand, c.Size, other, channels[j].Size, apex, gap, sj) && PathClear(other, channels[j].Size, cand, c.Size, apex, gap, sj);
+                    }
+                    if (ok) { chosen = cand; break; }
+                }
+                result.Add(chosen ?? straight);
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 1.1 delta arms: the main-stem nodes between the mouth and the apex narrowed to <paramref name="stemSize"/>: nodes
+        /// wholly below the apex at both ends, the node holding the apex at its downstream end only (it widens back toward
+        /// the apex). Returns (node, new start size, new end size) for every node that changes. Pure.
+        /// </summary>
+        public static List<(int node, float start, float end)> NarrowStem(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth, P2 apex, float stemSize)
+        {
+            var result = new List<(int, float, float)>();
+            var below = StemRise(nodes, h, mouth, apex, 1.0).FindAll(x => x.t0 < 0);
+            for (int q = 0; q < below.Count; q++)
+            {
+                var n = nodes[below[q].node];
+                if (n.IsLake) break;
+                bool whole = q + 1 < below.Count;
+                float s = Math.Min(n.StartSize, stemSize), e = whole ? Math.Min(n.EndSize, stemSize) : n.EndSize;
+                if (s != n.StartSize || e != n.EndSize) result.Add((below[q].node, s, e));
+            }
+            return result;
         }
 
         /// <summary>
@@ -745,6 +931,8 @@ namespace RiverFeatures.Rivers
         public float WidthShare = 0.5f, MinBranchSize = 8;
         /// <summary>Shares of the small and the shallow delta types (the rest carve); 0 / 0 = every delta carves.</summary>
         public double SmallShare = 0, ShallowShare = 0;
+        /// <summary>1.1 delta arms: least land (blocks) between neighbouring arms and between an arm and the main stem.</summary>
+        public double ArmGap = 16;
     }
 
     public sealed class OxbowOptions

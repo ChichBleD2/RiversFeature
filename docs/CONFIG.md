@@ -1,4 +1,4 @@
-# River Features 1.1.0-dev.8: configuration reference
+# River Features 1.1.0-dev.9: configuration reference
 
 Every key of both config files, with defaults and ranges, plus the `/riverfeatures` commands. The game also writes
 `ModConfig/riverfeatures-settings.txt` at every server start: the same keys with their current values.
@@ -29,6 +29,7 @@ river network part off. World-creation settings (`rh*` in worldconfig) override 
 | `DeltaMinLength` / `DeltaMaxLength` | 120 / 260 | 20..1000 / ..2000 | Apex distance up the river from the coast (x scale). |
 | `DeltaWidthShare` | 0.5 | 0.1..1 | Distributary width as a share of the mouth. |
 | `DeltaMaxRise` | 6 | 0..200 | A channel whose banks stand higher above the sea is bent less, then dropped. |
+| `DeltaArmGap` | 16 | 0..64 | **1.1.** Least land between neighbouring delta arms and between an arm and the main stem. Arms leave the apex at angles wide enough to keep it (at least 20 degrees from the stem, at most 58 from the sea direction) and only move apart toward the sea; an arm that cannot keep it is left out. |
 | `DeltaSmallShare` / `DeltaShallowShare` | 0.334 / 0.333 | 0..1 | Shares of the small and shallow delta types; the rest carve. |
 | `ShallowDeltaDepth` | 2 | 1..6 | Depth of the shallow delta plain (the plain varies 1..3 blocks of water). |
 | `ShallowDeltaGrooveDepth` | 3 | 0..6 | Extra depth of each shallow channel's centre groove (plus 1..5 per delta). |

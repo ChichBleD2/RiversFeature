@@ -63,7 +63,7 @@ namespace RiverFeatures.Rivers
             statTrimmed = statSlowed = statDeltaNoOcean = statMouthColumns = statDryNodes = statDryOxbows = statDeltaSmall = statDeltaShallow = statDeltaCarving = 0;
             statLakeFits = statLakeVaried = statLakeShrunk = statLakePond = statLakeDropped = 0;
             statLakes = statLakeMissed = statLakeShapes0 = statLakeShapes1 = statLakeShapes2 = statLakeShapes3 = statLakeShapes4 = 0;
-            statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = 0;
+            statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = statDeltaStemNarrowed = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
             statRapids = 0; rapidsOff = false;
             statFans = statFanChannels = statFanOutside = statFanNoTerrain = 0; fansOff = false; fanStats.Reset();
@@ -176,9 +176,9 @@ namespace RiverFeatures.Rivers
                 + ", with no rivers " + statEmptyRegions + " (inland or no coast, or no spawn roll hit), failed to build " + statRegionErrors
                 + (rextActive ? "; Rivers Extended estuaries skipped on River Features' own chains " + statRextSkipped : "") + "."));
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () =>
-                api.Logger.Notification("[RiverFeatures] stage 2 this session: deltas by look sandy/marshy/overgrown/dry/intermittent/rocky {0}, dry delta channels {1}, deltas with bank character {2}; traces of the past dry channel/backwater/pocket {3}/{4}/{5}; climate from {6} (influence {7}); tributary nodes cut back where they crowded another channel {8}; delta channels placed {9} of {10} rolled.",
+                api.Logger.Notification("[RiverFeatures] stage 2 this session: deltas by look sandy/marshy/overgrown/dry/intermittent/rocky {0}, dry delta channels {1}, deltas with bank character {2}; traces of the past dry channel/backwater/pocket {3}/{4}/{5}; climate from {6} (influence {7}); tributary nodes cut back where they crowded another channel {8}; delta channels placed {9} of {10} rolled; main-stem nodes narrowed to a delta arm {11}.",
                     string.Join("/", statDeltaLooks), statDeltaDryChannels, DeltaZones.Count, statTraceChannel, statTraceBackwater, statTracePocket,
-                    ClimateSources.Registered?.Name ?? "the game climate map", cfg.ClimateInfluence, statBranchTrimmed, statDeltaPlaced, statDeltaRolled));
+                    ClimateSources.Registered?.Name ?? "the game climate map", cfg.ClimateInfluence, statBranchTrimmed, statDeltaPlaced, statDeltaRolled, statDeltaStemNarrowed));
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () =>
                 api.Logger.Notification("[RiverFeatures] this session: rivers {0}, forks made secondary {1}, tributary nodes narrowed {2}, deltas {3} ({4} channels), oxbow lakes {5} (placed at another spot {6}, no spot on flat ground clear of other rivers and lakes {21}), headwater nodes trimmed on steep ground {7}, headwater nodes slowed {8}, rivers stopped at the node cap {9}, river mouths without an ocean map (no delta possible) {10}, river mouths faded at the coast {11}, dry river nodes {12}, dry oxbows {13}, deltas by type small/carving/shallow {14}/{15}/{16}, source lakes {17} (teardrop/oval/finger/winding/lobed {18}; not found to reshape {19}; clear of rivers as planned/other variant/shrunk/small pond/removed {20}).",
                     statRivers, statForks, statCapped, statDeltas, statDeltaChannels, statOxbows, statOxbowsMoved, statTrimmed, statSlowed, statStopped, statDeltaNoOcean, statMouthColumns, statDryNodes, statDryOxbows, statDeltaSmall, statDeltaCarving, statDeltaShallow, statLakes, statLakeShapes0 + "/" + statLakeShapes1 + "/" + statLakeShapes2 + "/" + statLakeShapes3 + "/" + statLakeShapes4, statLakeMissed, statLakeFits + "/" + statLakeVaried + "/" + statLakeShrunk + "/" + statLakePond + "/" + statLakeDropped, statOxbowsNoSpot));
@@ -664,7 +664,7 @@ namespace RiverFeatures.Rivers
                     var channels = RiverNet.CoastDelta(net, h, i, riversMax, cfg.Delta(),
                         q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold,
                         pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise),
-                        salt => RiverNet.Hash01(seed, mx, mz, 100 + salt), out P2 deltaApex, out int rolledCh, 24, traits.Scale, traits.Branching);
+                        salt => RiverNet.Hash01(seed, mx, mz, 100 + salt), out P2 deltaApex, out int rolledCh, out float stemSize, 24, traits.Scale, traits.Branching);
                     // A big delta reaches further: keep its bank character inside the region (margin 64 + bank reach + width).
                     double margin = DeltaTraitRules.BankReach(traits) + m.StartSize;
                     if (channels.Count == 0 || !channels.All(c => Inside(c.Start) && InsideBy(c.Start, regionSize, 64 + margin) && InsideBy(c.End, regionSize, 64 + margin))) continue;
@@ -677,24 +677,28 @@ namespace RiverFeatures.Rivers
                     // (45/35/20%), per delta for the main stem and per channel around it.
                     int deltaPlain = RiverNet.PlainExtra(RiverNet.Hash01(seed, mx, mz, 740));
                     var pieces = new List<(P2 a, P2 b, float size)>();
+                    // 1.1 delta arms: the stem past the apex narrows to about one arm's width (balanced arms instead of the
+                    // full river with thin channels beside it). Not beside Rivers Extended, whose estuary owns the mouth.
+                    if (!rextActive && stemSize < m.StartSize)
+                        foreach (var (j, w0, w1) in RiverNet.NarrowStem(net, h, i, deltaApex, stemSize))
+                        {
+                            rv.NodeStartSize.SetValue(nodes[j], w0); rv.NodeEndSize.SetValue(nodes[j], w1);
+                            net[j].StartSize = w0; net[j].EndSize = w1;
+                            CountOnce(ref statDeltaStemNarrowed);
+                        }
+                    // Flight test 17 (-18280,-18235): one straight node read as a canal cut through the land, so each channel is
+                    // a gently meandering path of connected pieces (RiverNet.Meander), unless the curve leaves low ground.
+                    // 1.1 delta arms: a curve is kept only where it stays clear of the stem and of every other arm (ArmPaths).
+                    var armPaths = RiverNet.ArmPaths(channels, RiverNet.StemLine(net, h, i), m.StartSize, deltaApex, (m.Start - deltaApex).Normalized(),
+                        cfg.DeltaArmGap, ci => salt => RiverNet.Hash01(seed, mx, mz, 800 + 10 * ci + salt),
+                        pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise));
                     foreach (var c in channels)
                     {
                         int ci = bIdx;
                         int chExtra = Math.Clamp(deltaExtra + (int)Math.Floor(RiverNet.Hash01(seed, mx, mz, 720 + ci) * 3) - 1, 1, 5);
                         int chPlain = Math.Clamp(deltaPlain + (int)Math.Floor(RiverNet.Hash01(seed, mx, mz, 750 + ci) * 3) - 1, 0, 2);
                         bool chDry = dryOn && DeltaTraitRules.ChannelDry(traits, RiverNet.Hash01(seed, mx, mz, 700 + bIdx++));
-                        // Flight test 17 (-18280,-18235): one straight node read as a canal cut through the land. The channel is now
-                        // a gently meandering path of connected pieces (RiverNet.Meander), unless the curve leaves low ground.
-                        // Flight test 17b: the bend is limited by the angle to the nearest neighbouring channel (or the main stem),
-                        // so two channels can never meander into each other.
-                        double gap = RiverNet.NearestChannelAngle(channels, ci, (m.Start - deltaApex).Normalized());
-                        var path = RiverNet.Meander(c.End, c.Start, salt => RiverNet.Hash01(seed, mx, mz, 800 + 10 * ci + salt), RiverNet.MeanderCap(gap));
-                        // Flight test 18: if the meander leaves low ground, a barely curved path (cap 0.03), then the old single node.
-                        if (path.Count > 2 && model != null && cfg.DeltaMaxRise > 0 && TooHigh(path, model, o0, cfg.DeltaMaxRise))
-                        {
-                            path = RiverNet.Meander(c.End, c.Start, salt => RiverNet.Hash01(seed, mx, mz, 800 + 10 * ci + salt), 0.03);
-                            if (TooHigh(path, model, o0, cfg.DeltaMaxRise)) path = new List<P2> { c.End, c.Start };
-                        }
+                        var path = armPaths[ci];
                         DryChannels.Info info;
                         if (chDry) info = new DryChannels.Info();   // dry or intermittent delta: an abandoned, gravelled distributary
                         else if (dryOn && (traits.Moisture < DeltaTraits.WetFrom || c.Kind == DeltaKind.Shallow))
@@ -1137,7 +1141,7 @@ namespace RiverFeatures.Rivers
 
         static bool InsideBy(P2 p, int regionSize, double margin) => p.X > margin && p.Z > margin && p.X < regionSize - margin && p.Z < regionSize - margin;
 
-        static long statDeltaRolled, statDeltaPlaced, statBranchTrimmed, statOxbowsMoved, statOxbowsNoSpot, statDeltaDryChannels, statTraceChannel, statTraceBackwater, statTracePocket;
+        static long statDeltaRolled, statDeltaPlaced, statBranchTrimmed, statOxbowsMoved, statOxbowsNoSpot, statDeltaDryChannels, statDeltaStemNarrowed, statTraceChannel, statTraceBackwater, statTracePocket;
         static readonly long[] statDeltaLooks = new long[6];
 
         /// <summary>Whether the chunk pass gives delta banks their character (DeltaSurface).</summary>
