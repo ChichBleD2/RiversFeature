@@ -73,6 +73,7 @@ namespace RiverFeatures
             ["DeltaWidthShare"] = new("0.1..1", "Distributary width as a share of the mouth."),
             ["DeltaMaxRise"] = new("0..200 blocks", "Channels whose banks stand higher above the sea bend less, then are dropped."),
             ["DeltaMaxSeaReach"] = new("8..400 blocks", "How far a delta may carve past the coast. Channels taper out before it; nothing is carved further into the sea."),
+            ["DeltaShoreDepth"] = new("0..30 blocks", "Water depth where deltas and river mouths treat the water as the sea (the shoreline). 30 = the old, far-offshore edge."),
             ["DeltaArmGap"] = new("0..64 blocks", "Least land between neighbouring delta arms and between an arm and the main stem. Arms that cannot keep it are left out."),
             ["DeltaSmallShare"] = new("0..1 (weight)", "Delta type split, weight of SMALL deltas (a simple mouth with a small delta). The three type weights (DeltaSmallShare, DeltaShallowShare, DeltaCarvingShare) are normalised: 0.334 / 0.333 / 0.333 is about a third each. Climate looks (sandy, marshy, overgrown, dry, intermittent, rocky) are chosen separately, for every type."),
             ["DeltaShallowShare"] = new("0..1 (weight)", "Delta type split, weight of SHALLOW deltas (a slow, shallow, flat delta plain)."),
@@ -152,7 +153,7 @@ namespace RiverFeatures
         public static string Build(TerrainWatersConfig lakes, HierarchyConfig rivers)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("River Features 1.1.0-dev.14 settings reference (rewritten at every server start; editing THIS file changes nothing).");
+            sb.AppendLine("River Features 1.1.0-dev.15 settings reference (rewritten at every server start; editing THIS file changes nothing).");
             sb.AppendLine("Edit the numbers in the two JSON files next to it, then restart the server (or /riverfeatures reload for the lakes file).");
             sb.AppendLine("Changes apply to newly generated chunks only. A world-creation setting other than 'Default' overrides its key for that world.");
             sb.AppendLine("Out-of-range values are clamped at load, a value that is not a number falls back to the default; the server log names both.");

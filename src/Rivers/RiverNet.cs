@@ -999,8 +999,17 @@ namespace RiverFeatures.Rivers
             return thresholdBlocks / perUnit;
         }
 
-        public static double DistToSegment(P2 p, P2 a, P2 b)
-        {
+        /// <summary>
+        /// 1.1.0-dev.15: an ocean-map value (0..255) as blocks of submerged land, Rivers' own measure (SetZoneOceanicity:
+        /// value x (mapSizeY / 256, integer division) x 0.33333). Pure.
+        /// </summary>
+        public static double SubmergedBlocks(double mapValue, int mapSizeY)
+            => double.IsNaN(mapValue) ? 0 : mapValue * Math.Max(1, mapSizeY / 256) * 0.33333;
+
+        /// <summary>1.1.0-dev.15: estimated water depth (blocks): submerged land less the ground's rise above the sea (never negative rise). Pure.</summary>
+        public static double ShoreWater(double submergedBlocks, double riseAboveSea) => submergedBlocks - Math.Max(0, riseAboveSea);
+
+        public static double DistToSegment(P2 p, P2 a, P2 b)        {
             var ab = b - a; double l2 = P2.Dot(ab, ab);
             if (l2 < 1e-12) return (p - a).Length;
             double t = Math.Clamp(P2.Dot(p - a, ab) / l2, 0, 1);

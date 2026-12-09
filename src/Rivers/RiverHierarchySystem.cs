@@ -38,6 +38,25 @@ namespace RiverFeatures.Rivers
         static long statForks, statCapped, statDeltas, statDeltaChannels, statOxbows, statRivers, statStopped;
         static long statTrimmed, statSlowed, statDeltaNoOcean, statMouthColumns, statDryNodes, statDryOxbows, statDeltaSmall, statDeltaShallow, statDeltaCarving;
         static double oceanThreshold = 90; // ocean-map units (Rivers' 30 blocks), set at world start
+        static int worldMapSizeY = 256;   // for the ocean map's blocks of submerged land (ShoreDepth)
+
+        /// <summary>
+        /// 1.1.0-dev.15: estimated water depth (blocks) at a Rivers-local point, for finding the SHORELINE: the ocean map's
+        /// blocks of submerged land (Rivers' own measure) less the ground's rise above the sea there (terrain estimate; 0
+        /// without one). Deltas, river-mouth fades and delta braids compare it with DeltaShoreDepth. Before, they used
+        /// Rivers' oceanThreshold (30 blocks of submerged land, the edge of Rivers' ocean zones), far out past the shore.
+        /// </summary>
+        static System.Func<P2, double> ShoreDepth(GameTerrain gt, TerrainModel model, P2 origin)
+        {
+            var o0 = origin;
+            return q =>
+            {
+                double sub = RiverNet.SubmergedBlocks(gt.OceanAt(o0.X + q.X, o0.Z + q.Z), worldMapSizeY);
+                double rise = 0;
+                if (model != null && model.At(o0.X + q.X, o0.Z + q.Z, 0, out _, out double hi)) rise = hi - model.SeaLevel;
+                return RiverNet.ShoreWater(sub, rise);
+            };
+        }
         static GameTerrain terrain;
         static int terrainLogged;
         /// <summary>The RiverRegion whose GenerateZones is running on this thread (AssignRiverSizes is called inside it).</summary>
@@ -63,7 +82,7 @@ namespace RiverFeatures.Rivers
             statTrimmed = statSlowed = statDeltaNoOcean = statMouthColumns = statDryNodes = statDryOxbows = statDeltaSmall = statDeltaShallow = statDeltaCarving = 0;
             statLakeFits = statLakeVaried = statLakeShrunk = statLakePond = statLakeDropped = 0;
             statLakes = statLakeMissed = statLakeShapes0 = statLakeShapes1 = statLakeShapes2 = statLakeShapes3 = statLakeShapes4 = 0;
-            statDeltaRolledSmall = statDeltaRolledCarving = statDeltaRolledShallow = statDeltaNarrowArms = statDeltaClamped = statDeltaSeaCapped = 0; RiverNet.NarrowArmDeltas = RiverNet.TransverseRejected = 0;
+            statDeltaRolledSmall = statDeltaRolledCarving = statDeltaRolledShallow = statDeltaNarrowArms = statDeltaClamped = statDeltaSeaCapped = statCoastShiftSum = statCoastShiftN = 0; RiverNet.NarrowArmDeltas = RiverNet.TransverseRejected = 0;
             statDeltaRolled = statDeltaPlaced = statBranchTrimmed = statOxbowsMoved = statOxbowsNoSpot = statDeltaDryChannels = statDeltaStemNarrowed = 0;
             statTraceChannel = statTraceBackwater = statTracePocket = 0;
             statRapids = 0; rapidsOff = false;
@@ -172,6 +191,7 @@ namespace RiverFeatures.Rivers
                     var lc = rv.CfgLoaded.GetValue(null); var ot = lc?.GetType().GetField("oceanThreshold")?.GetValue(lc);
                     double blocks = ot != null ? Convert.ToDouble(ot) : 30;
                     oceanThreshold = RiverNet.OceanMapThreshold(blocks, api.WorldManager.MapSizeY);
+                    worldMapSizeY = api.WorldManager.MapSizeY;
                 }
                 catch (Exception) { oceanThreshold = RiverNet.OceanMapThreshold(30, 256); }
             }, "standard");
@@ -191,10 +211,12 @@ namespace RiverFeatures.Rivers
                 ? "1.1 delta braids (experimental) this session: none, BraidsEnabled is false in riverfeatures-rivers.json (set it to true to place braids in deltas and on main stems)."
                 : "1.1 delta braids (experimental) this session: " + statDeltaBraids + " braids, " + statDeltaBraidChannels + " side channels" + (deltaBraidsOff ? "; switched off after an error (see above)" : "")
                     + "; delta reaches by outcome: " + deltaBraidStats + "."));
-            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.12 deltas by type rolled -> kept small "
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.15 deltas by type rolled -> kept small "
                 + statDeltaRolledSmall + " -> " + statDeltaSmall + ", carving " + statDeltaRolledCarving + " -> " + statDeltaCarving + ", shallow " + statDeltaRolledShallow + " -> " + statDeltaShallow
                 + "; with narrower arms (before the region check) " + RiverNet.NarrowArmDeltas + "; depth-clamped nodes inside delta footprints " + statDeltaClamped + "; deltas whose stem runs on past the sea reach (" + cfg.DeltaMaxSeaReach + " blocks, capped there) " + statDeltaSeaCapped
-                + "; arm meanders straightened for heading across the delta " + RiverNet.TransverseRejected + "."));
+                + "; arm meanders straightened for heading across the delta " + RiverNet.TransverseRejected
+                + "; delta coasts at the shoreline (DeltaShoreDepth " + cfg.DeltaShoreDepth + " blocks of water), on average "
+                + (statCoastShiftN > 0 ? (statCoastShiftSum / statCoastShiftN).ToString() : "-") + " blocks inland of Rivers' ocean-zone edge used before 1.1.0-dev.15."));
             if (cfg.BraidsEnabled && cfg.BraidMainStem)
                 api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1 braided reaches (experimental) this session: "
                     + statBraids + " braids, " + statBraidChannels + " side channels" + (braidsOff ? "; switched off after an error (see above)" : "")
@@ -657,20 +679,28 @@ namespace RiverFeatures.Rivers
                     // Flight test 7: deltas on land at the coast (ocean map), not fanned out at sea from Rivers' offshore mouth.
                     if (gt == null || !gt.HasOcean) { CountOnce(ref statDeltaNoOcean); continue; }
                     var o0 = origin;
+                    var shore = ShoreDepth(gt, model, o0);
                     // Flight test 10: river mouths fade out at the coast. Rivers carves every channel column to the same depth, also
                     // out on the shelf; capping the bank factor seaward of the coast (DryChannels, the hook Rivers' terrain really
                     // calls) to a cut that ends at sea level leaves the sea floor alone, with full depth again at the coast.
                     if (dryOn && cfg.MouthShallowRange > 0 && double.IsNaN(mouthBankMax)) mouthBankMax = MouthBankCap(loaded);   // also for delta channel ends
                     if (dryOn && cfg.MouthShallowRange > 0 && !rextActive)
                     {
-                        var cst = RiverNet.FindCoast(net, h, i, q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold);
+                        var cst = RiverNet.FindCoast(net, h, i, shore, cfg.DeltaShoreDepth);
                         if (cst != null)
                         {
                             double fade = Math.Max(8, cfg.MouthFadeBlocks);
                             var s0 = cst.Value.Coast + cst.Value.SeaDir * fade;
                             var e0 = s0 - cst.Value.SeaDir * (fade / 0.6);
                             var minfo = new DryChannels.Info { Cap = mouthBankMax, RelaxUpstream = true, Start = new Vector2d(s0.X, s0.Z), End = new Vector2d(e0.X, e0.Z) };
-                            for (int j = i, k = 0; j >= 0 && k < 3; j = h.MainChild[j], k++) DryChannels.Register(nodes[j], minfo);
+                            // 1.1.0-dev.15: the shoreline can lie further up the stem than the old ocean-zone edge did, so every node from the
+                            // mouth up to the one holding the coast (and one more, for the relaxing stretch) gets the fade, not just 3.
+                            for (int j = i, k = 0, past = -1; j >= 0 && k < 24 && past != 0; j = h.MainChild[j], k++)
+                            {
+                                DryChannels.Register(nodes[j], minfo);
+                                if (past > 0) past--;
+                                else if (past < 0 && RiverNet.DistToSegment(cst.Value.Coast, net[j].Start, net[j].End) < 1) past = 1;
+                            }
                             CountOnce(ref statMouthColumns);
                         }
                     }
@@ -680,7 +710,7 @@ namespace RiverFeatures.Rivers
                         cfg.ClimateInfluence, m.StartSize / Math.Max(1f, riversMax), cfg.DeltaScaleMin, cfg.DeltaScaleMax,
                         salt => RiverNet.Hash01(seed, mx, mz, 600 + salt));
                     var channels = RiverNet.CoastDelta(net, h, i, riversMax, cfg.Delta(),
-                        q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold,
+                        shore, cfg.DeltaShoreDepth,
                         pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise),
                         salt => RiverNet.Hash01(seed, mx, mz, 100 + salt), out P2 deltaApex, out int rolledCh, out float stemSize, RiverNet.ArmOvershoot(cfg.DeltaMaxSeaReach), traits.Scale, traits.Branching);
                     if (rolledCh > 0)
@@ -803,7 +833,10 @@ namespace RiverFeatures.Rivers
                     // up to 2000 blocks out) counts for the delta only up to DeltaMaxSeaReach; past it a sea clamp holds every
                     // channel to a cut ending at sea level, tapering in over SeaTaper blocks before it.
                     double seaReach = cfg.DeltaMaxSeaReach;
-                    var cstD = RiverNet.FindCoast(net, h, i, q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold);
+                    var cstD = RiverNet.FindCoast(net, h, i, shore, cfg.DeltaShoreDepth);
+                    // Diagnostics: how far the old coast test (Rivers' ocean-zone edge) put this delta's coast out past the shoreline.
+                    var cstOld = RiverNet.FindCoast(net, h, i, q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold);
+                    if (cstD != null && cstOld != null) { CountOnce(ref statCoastShiftSum, (long)Math.Round((cstD.Value.Coast - cstOld.Value.Coast).Length)); CountOnce(ref statCoastShiftN); }
                     var seaPath = cstD != null ? RiverNet.SeaPath(net, h, i, cstD.Value.Coast) : new List<P2>();
                     P2 coastPt = seaPath.Count > 0 ? seaPath[0] : m.Start;
                     P2 seaEnd = seaPath.Count > 0 ? RiverNet.PointAlong(seaPath, seaReach) : m.Start;
@@ -1098,7 +1131,8 @@ namespace RiverFeatures.Rivers
                 var o = cfg.DeltaBraids();
                 if (o.MaxPerDelta <= 0 || model == null) return;   // no terrain estimate: the flat-delta check cannot run
                 var o0 = origin;
-                bool OnLand(P2 q) => gt.OceanAt(o0.X + q.X, o0.Z + q.Z) < oceanThreshold;
+                var shoreB = ShoreDepth(gt, model, o0);
+                bool OnLand(P2 q) => shoreB(q) < cfg.DeltaShoreDepth;
                 bool GroundOk(List<P2> pts) => Braids.Dense(pts, 8).All(OnLand)
                     && !(model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise));
                 double Clear(List<P2> pts, float size)
@@ -1141,7 +1175,7 @@ namespace RiverFeatures.Rivers
                     for (int k = 0; k < full.Count && arc[k] < apexArc; k++) line.Add(full[k]);
                     line.Add(apex);
                     // The stem keeps clear of its coast and its mouth fade (river mouths fade out past the coast).
-                    var cst = RiverNet.FindCoast(net, h, mouth, q => gt.OceanAt(o0.X + q.X, o0.Z + q.Z), oceanThreshold);
+                    var cst = RiverNet.FindCoast(net, h, mouth, ShoreDepth(gt, model, o0), cfg.DeltaShoreDepth);
                     double coastArc = double.NaN;
                     if (cst != null)
                     {
@@ -1475,7 +1509,7 @@ namespace RiverFeatures.Rivers
 
         static bool InsideBy(P2 p, int regionSize, double margin) => p.X > margin && p.Z > margin && p.X < regionSize - margin && p.Z < regionSize - margin;
 
-        static long statDeltaRolledSmall, statDeltaRolledCarving, statDeltaRolledShallow, statDeltaNarrowArms, statDeltaClamped, statDeltaSeaCapped;
+        static long statDeltaRolledSmall, statDeltaRolledCarving, statDeltaRolledShallow, statDeltaNarrowArms, statDeltaClamped, statDeltaSeaCapped, statCoastShiftSum, statCoastShiftN;
         static long statDeltaRolled, statDeltaPlaced, statBranchTrimmed, statOxbowsMoved, statOxbowsNoSpot, statDeltaDryChannels, statDeltaStemNarrowed, statTraceChannel, statTraceBackwater, statTracePocket;
         static readonly long[] statDeltaLooks = new long[6];
 

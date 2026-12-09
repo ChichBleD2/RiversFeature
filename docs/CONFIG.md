@@ -1,4 +1,4 @@
-# River Features 1.1.0-dev.14: configuration reference
+# River Features 1.1.0-dev.15: configuration reference
 
 Every key of both config files, with defaults and ranges, plus the `/riverfeatures` commands. The game also writes
 `ModConfig/riverfeatures-settings.txt` at every server start: the same keys with their current values.
@@ -30,6 +30,7 @@ river network part off. World-creation settings (`rh*` in worldconfig) override 
 | `DeltaWidthShare` | 0.5 | 0.1..1 | Distributary width as a share of the mouth. |
 | `DeltaMaxRise` | 6 | 0..200 | A channel whose banks stand higher above the sea is bent less, then dropped. |
 | `DeltaMaxSeaReach` | 48 | 8..400 | **1.1.0-dev.14.** How far (blocks) a delta may carve past the coast, measured from where the main stem and each arm reach the sea. Arm ends stop within it, and every delta channel (and, without Rivers Extended, the river's own offshore mouth) tapers over the last 32 blocks to a cut ending at sea level, so no channel runs on into open water. With Rivers Extended its estuary extension still shapes the river's own mouth. |
+| `DeltaShoreDepth` | 2 | 0..30 | **1.1.0-dev.15.** Estimated water depth (blocks) where deltas, river-mouth fades and delta braids take the water for the sea, i.e. the shoreline: the ocean map's blocks of submerged land (Rivers' own measure) less the ground's rise above the sea from the terrain estimate. Before 1.1.0-dev.15 they used Rivers' `oceanThreshold` (30 blocks of submerged land, the edge of Rivers' ocean zones), far past the shore. |
 | `DeltaArmGap` | 16 | 0..64 | **1.1.** Least land between neighbouring delta arms and between an arm and the main stem. Arms leave the apex at angles wide enough to keep it (at least 20 degrees from the stem, at most 58 from the sea direction) and only move apart toward the sea; an arm that cannot keep it is left out. |
 | `DeltaSmallShare` / `DeltaShallowShare` / `DeltaCarvingShare` | 0.334 / 0.333 / 0.333 | 0..1 each | Delta type split: weights of small (a simple mouth with a small delta), shallow (a slow, shallow, flat delta) and carving deltas, normalised so they need not add up to 1. A file older than version 13 gets carving = 1 - small - shallow, so its split stays the same. The climate looks (sandy, marshy, overgrown, ...) are picked separately for every type. |
 | `ShallowDeltaDepth` | 2 | 1..6 | Depth of the shallow delta plain (the plain varies 1..3 blocks of water). |

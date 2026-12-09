@@ -2,6 +2,23 @@
 
 ## 1.1.0 (unreleased)
 
+Version 1.1.0-dev.15 fixes the root cause of deltas reaching out to sea. The file format version stays 13.
+
+### Fixed
+- Deltas, river-mouth fades and delta braids took Rivers' `oceanThreshold` (30 blocks of submerged land, the edge of
+  Rivers' ocean zones) for the coast. That edge lies far out past the real shoreline, so a delta's "coast", its apex
+  distance, its arms (which ran on until they met that edge) and the mouth fade were all measured from deep water, and
+  the arms cut across the whole shallow shelf. The 1.1 arm rework (long, wide-angled arms) and 1.1.0-dev.12 (small and
+  shallow deltas kept again) made it show; `DeltaMaxSeaReach` in 1.1.0-dev.14 was measured from the same wrong coast,
+  so it could not fix it. They now find the shoreline: the ocean map's blocks of submerged land (Rivers' own measure)
+  less the ground's rise above the sea from the terrain estimate, compared with `DeltaShoreDepth` (2 blocks of water).
+  Arms end just past the shore, the apex sits inland of it, and the sea reach counts from it.
+- The river-mouth fade now covers every stem node from the mouth up to the one holding the shoreline (it covered the
+  first 3 only, which no longer reach the shore on long shelves).
+
+### Added
+- Config key `DeltaShoreDepth` (2, 0..30 blocks), also on the Config lib page. The shutdown log says how far inland of
+  the old ocean-zone edge the delta coasts were found, on average.
 Version 1.1.0-dev.14 stops deltas from reaching far out into the sea. The file format version stays 13.
 
 ### Fixed

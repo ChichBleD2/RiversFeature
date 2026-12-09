@@ -115,6 +115,13 @@ namespace RiverFeatures.Rivers
         /// out into the open water.
         /// </summary>
         public double DeltaMaxSeaReach = 48;
+        /// <summary>
+        /// 1.1.0-dev.15: estimated water depth (blocks) at which deltas, river-mouth fades and delta braids take the water
+        /// for the sea: the shoreline. Before 1.1.0-dev.15 they used Rivers' oceanThreshold (30 blocks of submerged land,
+        /// the edge of Rivers' ocean zones), so a delta's coast lay far out past the real shore and its arms ran on across
+        /// the whole shallow shelf.
+        /// </summary>
+        public double DeltaShoreDepth = 2;
         /// <summary>Flight test 9: delta types. Small = a simple mouth with a short two-channel delta; Shallow = a long, wide, slow delta whose channels (and the river's last stretch) are at most ShallowDeltaDepth deep with gentle banks; the rest carve the full delta.</summary>
         public double DeltaSmallShare = 0.334; // flight test 11: a third each (small, shallow, carving)
         public double DeltaShallowShare = 0.333;
@@ -305,6 +312,7 @@ namespace RiverFeatures.Rivers
             DeltaMaxRise = Clamp(DeltaMaxRise, 0, 200, 6);
             DeltaArmGap = Clamp(DeltaArmGap, 0, 64, 16);
             DeltaMaxSeaReach = Clamp(DeltaMaxSeaReach, 8, 400, 48);
+            DeltaShoreDepth = Clamp(DeltaShoreDepth, 0, 30, 2);
             DeltaSmallShare = Clamp(DeltaSmallShare, 0, 1, 0.334);
             DeltaShallowShare = Clamp(DeltaShallowShare, 0, 1, 0.333);
             DeltaCarvingShare = Clamp(DeltaCarvingShare, 0, 1, 0.333);
