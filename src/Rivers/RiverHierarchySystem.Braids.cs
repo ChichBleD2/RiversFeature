@@ -160,7 +160,7 @@ namespace RiverFeatures.Rivers
         /// </summary>
         static P2? AddDeltaBraids(object river, IList nodes, List<NetNode> net, Hierarchy h, int mouth, List<DeltaArm> arms, DeltaKind kind,
             bool stemOk, P2 apex, P2? coast, TerrainModel model, GameTerrain gt, P2 origin, float riversMax, object loaded,
-            Func<P2, bool> inside, List<(P2 a, P2 b, float size)> pieces, long mx, long mz)
+            Func<P2, bool> inside, List<(P2 a, P2 b, float size)> pieces, long mx, long mz, List<(P2 a, P2 b, float size)> links = null)
         {
             P2? stemFrom = null;
             try
@@ -219,6 +219,7 @@ namespace RiverFeatures.Rivers
                     var others = new List<(P2 a, P2 b, float size)>(placed);
                     foreach (var t in tree) if (r.arm >= 0 || !stemSet.Contains(t.node)) others.Add((t.a, t.b, t.size));
                     foreach (var ap in armPieces) if (ap.arm != r.arm) others.Add((ap.a, ap.b, ap.size));
+                    if (links != null) others.AddRange(links);   // 1.1.0-dev.20: no side channel across a Braided cross-link
                     int salt0 = 1800 + 50 * (r.arm >= 0 ? r.arm : 9);
                     var sets = BraidNet.PlanLine(r.line, r.sizes, r.downKeep, r.upKeep, o, others, ground, clear, slope,
                         salt => RiverNet.Hash01(seed, mx, mz, salt0 + salt), reason => { if (!repeatBuild) deltaBraidStats.Add(reason); });

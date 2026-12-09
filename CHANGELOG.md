@@ -2,8 +2,24 @@
 
 ## 1.1.0 (unreleased)
 
-Version 1.1.0-dev.19 fixes the Watersheds map lookup; 1.1.0-dev.18 reworked the Braided delta geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version stays 14. See
+Version 1.1.0-dev.20 keeps delta arms off other rivers; 1.1.0-dev.19 fixed the Watersheds map lookup; 1.1.0-dev.18 reworked the Braided delta geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version stays 14. See
 `docs/DELTA_AUDIT.md`.
+
+### Fixed (1.1.0-dev.20: delta arms crossing other rivers)
+
+- A delta arm could cut straight across another river or one of the same river's tributaries in an X (-4399, 30793).
+  Delta arms were checked only against their own stem and each other. Now every arm, its curved course and every
+  Braided cross-link keeps land (at least half of `DeltaArmGap`, at least 4 blocks) between itself and every other
+  river in the Rivers region and every tributary and lake of its own river (`RiverNet.DeltaObstacles`,
+  `RiverNet.CrossesOther`). An arm that would cross is dropped; a curved course that would cross falls back to the
+  straight one, which was checked. Only a tributary meeting the stem right at the apex is exempt there.
+- Braid side channels in a delta also keep clear of its Braided cross-links. Braids already kept clear of other rivers
+  and of their own river's other channels.
+
+### Added (1.1.0-dev.20)
+
+- Delta outcome `ArmCrossesRiver` in the shutdown log.
+
 
 ### Fixed (1.1.0-dev.19: Watersheds)
 

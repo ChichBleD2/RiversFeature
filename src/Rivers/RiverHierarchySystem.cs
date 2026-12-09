@@ -223,10 +223,10 @@ namespace RiverFeatures.Rivers
                     + statDeltaBraidChannels + " side channels)" + (braidsOff ? "; switched off after an error (see above)" : "")
                     + "; rivers without a terrain estimate " + statBraidNoTerrain + "; river slots by outcome: " + braidStats + "; delta slots by outcome: " + deltaBraidStats + "."));
             // 1.1.0-dev.16: why river mouths got no delta, so a low delta count can be traced to one check.
-            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.19 river mouths by delta outcome: "
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.20 river mouths by delta outcome: "
                 + string.Join(", ", Enum.GetValues(typeof(DeltaOutcome)).Cast<DeltaOutcome>().Select(o => o + " " + Interlocked.Read(ref statDeltaOutcome[(int)o])))
                 + "; mouths without an ocean map " + statDeltaNoOcean + " (no terrain/ocean map bound: no deltas at all)"
-                + ". Per mouth: TooNarrow (below DeltaMinRiverSize), Chance (DeltaChance x (0.5 + width share) missed), NoCoast (no shoreline within 2000 blocks of the mouth), StemTooShort (the stem ends before the apex distance), NoArmFits (every arm failed: ArmNoSea = did not reach water within its run, ArmCrowded = too close to the stem or another arm, ArmTooHigh = above DeltaMaxRise; counted per arm tried), Outside (too close to the Rivers region edge), Kept."));
+                + ". Per mouth: TooNarrow (below DeltaMinRiverSize), Chance (DeltaChance x (0.5 + width share) missed), NoCoast (no shoreline within 2000 blocks of the mouth), StemTooShort (the stem ends before the apex distance), NoArmFits (every arm failed: ArmNoSea = did not reach water within its run, ArmCrowded = too close to the stem or another arm, ArmTooHigh = above DeltaMaxRise, ArmCrossesRiver = would cross or crowd another river or a tributary; counted per arm tried), Outside (too close to the Rivers region edge), Kept."));
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.16 deltas by type rolled -> kept small "
                 + statDeltaRolledSmall + " -> " + statDeltaSmall + ", carving " + statDeltaRolledCarving + " -> " + statDeltaCarving + ", shallow " + statDeltaRolledShallow + " -> " + statDeltaShallow
                 + ", braided " + statDeltaRolledBraided + " -> " + statDeltaBraided + " (cross-links " + statBraidedLinks + ")"
@@ -730,11 +730,17 @@ namespace RiverFeatures.Rivers
                     var traits = DeltaTraitRules.Roll(ClimateSources.At(gt.AsClimateSource(), o0.X + m.End.X, o0.Z + m.End.Z),
                         cfg.ClimateInfluence, m.StartSize / Math.Max(1f, riversMax), cfg.DeltaScaleMin, cfg.DeltaScaleMax,
                         salt => RiverNet.Hash01(seed, mx, mz, 600 + salt));
+                    // 1.1.0-dev.20 (-4399,30793): arms, their curves and Braided cross-links keep land between themselves and every
+                    // other river of the region and this river's own tributaries (RiverNet.DeltaObstacles), instead of cutting across
+                    // them in an X. Only the stem (PathClear) and a tributary meeting it right at the apex are exempt.
+                    var crossObs = RiverNet.DeltaObstacles(net, h, i, currentRegion != null ? rv.ObstaclesNear(currentRegion, __instance, null, m.End, 1600, riversMax) : null);
+                    double crossGap = Math.Max(4, cfg.DeltaArmGap * 0.5), crossJoin = m.StartSize + cfg.DeltaArmGap;
+                    System.Func<List<P2>, float, bool> crosses = (pts, size) => RiverNet.CrossesOther(pts, size, crossObs, pts[0], crossGap, crossJoin);
                     var channels = RiverNet.CoastDelta(net, h, i, riversMax, cfg.Delta(),
                         shore, cfg.DeltaShoreDepth,
                         pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise),
                         salt => RiverNet.Hash01(seed, mx, mz, 100 + salt), out P2 deltaApex, out int rolledCh, out float stemSize, RiverNet.ArmOvershoot(cfg.DeltaMaxSeaReach), traits.Scale, traits.Branching,
-                        why => CountOnce(ref statDeltaOutcome[(int)why]));
+                        why => CountOnce(ref statDeltaOutcome[(int)why]), crosses);
                     if (rolledCh > 0)
                     {
                         var rk = RiverNet.RollKind(cfg.Delta(), RiverNet.Hash01(seed, mx, mz, 100 + 4));   // the same roll CoastDelta made
@@ -756,6 +762,7 @@ namespace RiverFeatures.Rivers
                     // (45/35/20%), per delta for the main stem and per channel around it.
                     int deltaPlain = RiverNet.PlainExtra(RiverNet.Hash01(seed, mx, mz, 740));
                     var pieces = new List<(P2 a, P2 b, float size)>();
+                    var linkPieces = new List<(P2 a, P2 b, float size)>();
                     // 1.1 delta arms: the stem past the apex narrows to about one arm's width (balanced arms instead of the
                     // full river with thin channels beside it). Not beside Rivers Extended, whose estuary owns the mouth.
                     if (!rextActive && stemSize < m.StartSize)
@@ -770,9 +777,10 @@ namespace RiverFeatures.Rivers
                     // 1.1 delta arms: a curve is kept only where it stays clear of the stem and of every other arm (ArmPaths).
                     var arms = new List<DeltaArm>();
                     int maxPlain = deltaPlain, maxExtra = deltaExtra;
+                    float armMax = channels.Max(c => c.Size);
                     var armPaths = RiverNet.ArmPaths(channels, RiverNet.StemLine(net, h, i), m.StartSize, deltaApex, (m.Start - deltaApex).Normalized(),
                         cfg.DeltaArmGap, ci => salt => RiverNet.Hash01(seed, mx, mz, 800 + 10 * ci + salt),
-                        pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise));
+                        pts => (model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise)) || crosses(pts, armMax));   // 1.1.0-dev.20: curves too
                     foreach (var c in channels)
                     {
                         int ci = bIdx;
@@ -827,7 +835,8 @@ namespace RiverFeatures.Rivers
                         var wet = arms.Select(a => !a.Dry).ToList();
                         var links = DeltaLinks.Plan(armPaths, channels.Select(c => c.Size).ToList(), wet, deltaApex, (m.Start - deltaApex).Normalized(),
                             Math.Max(8, cfg.DeltaArmGap * 0.75), 2, 2.5f, salt => RiverNet.Hash01(seed, mx, mz, 900 + salt),
-                            pts => model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise));
+                            pts => (model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise))
+                                || RiverNet.CrossesOther(pts, armMax * 0.7f, crossObs, deltaApex, crossGap, crossJoin));   // 1.1.0-dev.20
                         foreach (var lk in links)
                         {
                             if (!lk.Points.All(p => Inside(p) && InsideBy(p, regionSize, 64 + margin))) continue;
@@ -835,7 +844,11 @@ namespace RiverFeatures.Rivers
                             rv.AddChain(__instance, lk.Points, lk.Size, seed, arms[lk.From].Speed);
                             var li = dryOn ? new DryChannels.Info { Cap = ShallowBankCap(loaded, deltaPlain) } : null;
                             if (li != null) for (int k = before; k < nodes.Count; k++) DryChannels.Register(nodes[k], li);
-                            for (int k = 0; k + 1 < lk.Points.Count; k++) pieces.Add((lk.Points[k], lk.Points[k + 1], lk.Size));
+                            for (int k = 0; k + 1 < lk.Points.Count; k++)
+                            {
+                                pieces.Add((lk.Points[k], lk.Points[k + 1], lk.Size));
+                                linkPieces.Add((lk.Points[k], lk.Points[k + 1], lk.Size));   // 1.1.0-dev.20: obstacles for the delta's braids
+                            }
                             CountOnce(ref statBraidedLinks);
                         }
                     }
@@ -876,7 +889,7 @@ namespace RiverFeatures.Rivers
                     {
                         var cstB = RiverNet.FindCoast(net, h, i, shore, cfg.DeltaShoreDepth);
                         var sf = AddDeltaBraids(__instance, nodes, net, h, i, arms, dk, !rextActive, deltaApex, cstB?.Coast,
-                            model, gt, origin, riversMax, loaded, p => Inside(p) && InsideBy(p, regionSize, 64 + margin), pieces, mx, mz);
+                            model, gt, origin, riversMax, loaded, p => Inside(p) && InsideBy(p, regionSize, 64 + margin), pieces, mx, mz, linkPieces);
                         if (sf != null) braidStemFrom[i] = sf.Value;
                     }
                     CountOnce(ref dk == DeltaKind.Small ? ref statDeltaSmall : ref dk == DeltaKind.Shallow ? ref statDeltaShallow : ref dk == DeltaKind.Braided ? ref statDeltaBraided : ref statDeltaCarving);
