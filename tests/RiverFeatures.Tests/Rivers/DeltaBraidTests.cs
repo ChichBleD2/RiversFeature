@@ -37,8 +37,8 @@ namespace RiverFeatures.Tests.Rivers
 
         static BraidReach Plan(List<P2> line, long seed, out DeltaBraidStats.Reason reason, DeltaBraidOptions o = null, float size = Size,
             List<(P2 a, P2 b, float size)> others = null, Func<List<P2>, bool> ground = null, Func<List<P2>, float, double> clear = null,
-            double seaKeep = 48, double apexKeep = 48)
-            => Braids.PlanOnDeltaLine(line, size, seaKeep, apexKeep, o ?? Sure(), others ?? None, ground, clear, Rnd(seed), out reason);
+            double seaKeep = 48, double apexKeep = 48, Func<IReadOnlyList<P2>, double, double> slope = null)
+            => Braids.PlanOnDeltaLine(line, size, seaKeep, apexKeep, o ?? Sure(), others ?? None, ground, clear, Rnd(seed), out reason, slope);
 
         static List<BraidReach> Many(List<P2> line, Func<long, BraidReach> plan)
         {
@@ -199,6 +199,54 @@ namespace RiverFeatures.Tests.Rivers
         }
 
         [Fact]
+        public void SteepReach_GetsNoBraid()
+        {
+            for (long seed = 1; seed <= 10; seed++)
+            {
+                Assert.Null(Plan(Arm(), seed, out var reason, slope: (pts, e) => 0.2));
+                Assert.Equal(DeltaBraidStats.Reason.Slope, reason);
+            }
+        }
+
+        [Fact]
+        public void FlatCentre_ButSteepOnBothSides_HasNoRoom()
+        {
+            // The centre line (edge 0) is flat, every offset room line is steep.
+            Assert.Null(Plan(Arm(), 1, out var reason, slope: (pts, e) => e > 0 ? 0.3 : 0));
+            Assert.Equal(DeltaBraidStats.Reason.Room, reason);
+        }
+
+        [Fact]
+        public void SteepOnOneSide_PutsSideChannelsOnTheFlatSide()
+        {
+            // Ground rises on +X (left of travel along +Z is -X, so +X is the -1 side): only flat lines at X < 0 count.
+            var line = Arm();
+            double Slope(IReadOnlyList<P2> pts, double e) => e > 0 && pts.Average(p => p.X) > 1 ? 0.3 : 0;
+            var all = Many(line, s => Plan(line, s, out _, slope: Slope));
+            Assert.NotEmpty(all);
+            foreach (var b in all)
+                foreach (var ch in b.Channels)
+                    foreach (var p in ch) Assert.True(p.X < 1e-6);
+        }
+
+        [Fact]
+        public void FlatDelta_StillGetsBraids()
+        {
+            Assert.NotEmpty(Many(Arm(), s => Plan(Arm(), s, out _, slope: (pts, e) => 0.01)));
+        }
+
+        [Fact]
+        public void BarPlants_OnlyOnGravelAboveTheWater_AwayFromTheEdge()
+        {
+            const int sea = 110;
+            Assert.True(BraidSurface.Plant(BraidSurface.Surface.Gravel, 4, sea, sea, 0.1));
+            Assert.False(BraidSurface.Plant(BraidSurface.Surface.Gravel, 4, sea - 1, sea, 0.1));   // at the water level
+            Assert.False(BraidSurface.Plant(BraidSurface.Surface.Gravel, 2, sea + 1, sea, 0.1));   // near the channel
+            Assert.False(BraidSurface.Plant(BraidSurface.Surface.Sand, 4, sea, sea, 0.1));
+            Assert.False(BraidSurface.Plant(BraidSurface.Surface.Gravel, 4, sea, sea, 0.9));      // by hash
+        }
+
+        [Fact]
         public void Stats_CountByReason()
         {
             var s = new DeltaBraidStats();
@@ -217,6 +265,8 @@ namespace RiverFeatures.Tests.Rivers
             Assert.Equal(0.5, d.BraidDeltaChance);
             Assert.Equal(2, d.BraidMaxPerDelta);
             Assert.False(d.BraidMainStem);
+            Assert.Equal(0.04, d.BraidDeltaMaxSlope);
+            Assert.Equal(0.04, d.DeltaBraids().MaxSlope);
             var o = new HierarchyConfig { BraidDeltaChance = 0.8, BraidMaxPerDelta = 3, DeltaArmGap = 20 }.DeltaBraids();
             Assert.Equal(0.8, o.Chance);
             Assert.Equal(3, o.MaxPerDelta);

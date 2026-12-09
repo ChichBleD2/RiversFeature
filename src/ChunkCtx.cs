@@ -352,6 +352,8 @@ namespace RiverFeatures
         public long DeltaColumns, DeltaPlants;
         /// <summary>1.1 braided reaches: bar columns given gravel or sand (BraidSurface).</summary>
         public long BraidColumns;
+        /// <summary>1.1.0-dev.11: low plants on braid bars above the water (BraidSurface).</summary>
+        public long BraidPlants;
         /// <summary>1.1 rapids: bed and bank columns given cobbles, gravel or loose rock (RapidSurface).</summary>
         public long RapidColumns;
         public long FanColumns;
@@ -379,6 +381,7 @@ namespace RiverFeatures
             Interlocked.Add(ref DeltaColumns, o.DeltaColumns);
             Interlocked.Add(ref DeltaPlants, o.DeltaPlants);
             Interlocked.Add(ref BraidColumns, o.BraidColumns);
+            Interlocked.Add(ref BraidPlants, o.BraidPlants);
             Interlocked.Add(ref RapidColumns, o.RapidColumns);
             Interlocked.Add(ref FanColumns, o.FanColumns);
             Interlocked.Add(ref CharacterBed, o.CharacterBed);
@@ -404,7 +407,7 @@ namespace RiverFeatures
         }
 
         public override string ToString() =>
-            $"chunk columns {Chunks}, lake columns {LakeColumns} ({RiverLakeColumns} river-side/flow-through, {ShoreShaved} shore columns eased), swamp columns {SwampColumns} ({SwampPockets} water pockets, {Plants} plants, {SeamFitted} fitted to finished neighbour chunks), blocks sealed beside or under placed water {WaterSealed}, mini-lake columns dropped {SkipSmall}, lake columns decided differently from a finished neighbour {SeamMismatch} (see the lake seam mismatch lines), loose plants cleared {PlantsCleared}, delta bank columns {DeltaColumns} ({DeltaPlants} plants)" + (BraidColumns + BraidTooHigh + BraidTooLow > 0 ? $", braid bar columns {BraidColumns} (between channels but too high {BraidTooHigh} / too low {BraidTooLow})" : "") + (RapidColumns > 0 ? $", rapid columns {RapidColumns}" : "") + (FanColumns > 0 ? $", fan cone columns {FanColumns}" : "") + (CharacterBed + CharacterBank > 0 ? $", river character bed/bank columns {CharacterBed}/{CharacterBank}" : "") + "; " +
+            $"chunk columns {Chunks}, lake columns {LakeColumns} ({RiverLakeColumns} river-side/flow-through, {ShoreShaved} shore columns eased), swamp columns {SwampColumns} ({SwampPockets} water pockets, {Plants} plants, {SeamFitted} fitted to finished neighbour chunks), blocks sealed beside or under placed water {WaterSealed}, mini-lake columns dropped {SkipSmall}, lake columns decided differently from a finished neighbour {SeamMismatch} (see the lake seam mismatch lines), loose plants cleared {PlantsCleared}, delta bank columns {DeltaColumns} ({DeltaPlants} plants)" + (BraidColumns + BraidTooHigh + BraidTooLow > 0 ? $", braid bar columns {BraidColumns} ({BraidPlants} plants; between channels but too high {BraidTooHigh} / too low {BraidTooLow})" : "") + (RapidColumns > 0 ? $", rapid columns {RapidColumns}" : "") + (FanColumns > 0 ? $", fan cone columns {FanColumns}" : "") + (CharacterBed + CharacterBank > 0 ? $", river character bed/bank columns {CharacterBed}/{CharacterBank}" : "") + "; " +
             $"feature columns skipped: structure or story keep-out {SkipStructure}, ocean {SkipOcean}, river {SkipRiver}, protected (height/slope/rim) {SkipProtected}, would leak or leave a bank {SkipLeak}; errors {Errors}; footprints registered for later structures {FootprintsRegistered}; Rivers flow cleared on still or isolated water columns {FlowCleared}";
     }
 

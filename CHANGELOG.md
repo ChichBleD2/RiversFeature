@@ -9,17 +9,20 @@ format version stays 12.
 ### Changed
 - Braids now form on delta reaches (`BraidsEnabled`, still off by default). On each wet delta arm and on the main stem
   between the coast and the apex, 1 or 2 shallow side channels split off and rejoin the reach, with sand and gravel bars
-  between them. They follow the centre line Rivers carves for the reach, keep land from their reach, from each other,
+  between them. Only flat deltas get them: the ground along the reach, and out to the far edge of the side channels on
+  each side that gets one, must be gentle (`BraidDeltaMaxSlope`, 0.04 blocks per block); a steep side gets no side
+  channel. They follow the centre line Rivers carves for the reach, keep land from their reach, from each other,
   from the other arms and from other rivers and lakes, and stay on low land. Outer arms put their side channels on the
   side away from their neighbours. Version 1.1.0-dev.11.
-- Braid bars are laid before the delta bank character, so bars inside a delta keep their sand and gravel look.
+- Braid bars are laid before the delta bank character, so bars inside a delta keep their sand and gravel look. Gravel bar
+  tops above the water get sparse very short or short grass.
 - The old main-stem braids (wide rivers in long, flat valleys) almost never fit and are now behind `BraidMainStem`
   (default `false`).
 - Delta braid side channels use the corrected bed cap: their bed sits 1 block under the water on shallow deltas and
   1 or 2 blocks elsewhere, never at the water level, so they hold water and stay connected to their reach.
 
 ### Added
-- Config keys `BraidDeltaChance` (0.5), `BraidMaxPerDelta` (2) and `BraidMainStem` (false). The shutdown log's
+- Config keys `BraidDeltaChance` (0.5), `BraidMaxPerDelta` (2), `BraidDeltaMaxSlope` (0.04) and `BraidMainStem` (false). The shutdown log's
   `delta braids` line counts every delta reach by outcome.
 - Sandy and rocky river character (off by default: `RiverCharacterEnabled`). Experimental: each river reach is
   sandy, rocky or mixed, from its bank slope, valley relief, width and distance from the sources, leaned by the local

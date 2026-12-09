@@ -89,7 +89,8 @@ namespace RiverFeatures
     /// <summary>
     /// 1.1 (BraidsEnabled): gravel bars in braided reaches. Per own column on land between two channels of a braid, whose top
     /// is at most one block above the water (sea level - 1 .. sea + 1) and is soil, sand or gravel: the top block becomes
-    /// gravel of the local rock, or sand within 1.5 blocks of a channel edge. Heights are never changed. Columns already used
+    /// gravel of the local rock, or sand within 1.5 blocks of a channel edge; some gravel tops above the water get very short
+    /// or short grass (Plant). Heights are never changed. Columns already used
     /// by lakes, swamps or delta banks, near structures, or holding water are left alone; the columns it changes are kept
     /// from swamps.
     /// </summary>
@@ -103,6 +104,14 @@ namespace RiverFeatures
             if (double.IsNaN(edge) || edge < 0 || h < sea - 1 || h > sea + 1) return Surface.None;
             return edge <= 1.5 ? Surface.Sand : Surface.Gravel;
         }
+
+        /// <summary>
+        /// 1.1.0-dev.11: whether a bar column gets a low plant (very short or short grass): gravel bar tops above the water
+        /// (h &gt;= sea; the water stands at sea - 1), at least 3 blocks from the nearer channel edge, about 30% of them by hash.
+        /// Sand at the water's edge and wet columns stay bare. Pure.
+        /// </summary>
+        public static bool Plant(Surface s, double edge, int h, int sea, double hash)
+            => s == Surface.Gravel && h >= sea && edge >= 3 && hash < 0.3;
 
         public static void Apply(ChunkCtx c)
         {
@@ -139,6 +148,11 @@ namespace RiverFeatures
                     c.Set(wx, h, wz, id);
                     c.Touched[i] = true;
                     c.Stats.BraidColumns++;
+                    if (Plant(surf, edge, h, sea, WaterRules.Hash01(c.Seed, wx, wz, 83)))
+                    {
+                        int pid = First(c.Blocks, WaterRules.Hash01(c.Seed, wx, wz, 84) < 0.6 ? "tallgrass-veryshort-free" : "tallgrass-short-free", "tallgrass-veryshort-free", "tallgrass-short-free");
+                        if (pid > 0) { c.Set(wx, h + 1, wz, pid); c.Stats.BraidPlants++; }
+                    }
                 }
         }
 

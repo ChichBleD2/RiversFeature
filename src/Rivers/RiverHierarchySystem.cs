@@ -1034,7 +1034,7 @@ namespace RiverFeatures.Rivers
             try
             {
                 var o = cfg.DeltaBraids();
-                if (o.MaxPerDelta <= 0) return;
+                if (o.MaxPerDelta <= 0 || model == null) return;   // no terrain estimate: the flat-delta check cannot run
                 var o0 = origin;
                 bool OnLand(P2 q) => gt.OceanAt(o0.X + q.X, o0.Z + q.Z) < oceanThreshold;
                 bool GroundOk(List<P2> pts) => Braids.Dense(pts, 8).All(OnLand)
@@ -1138,7 +1138,8 @@ namespace RiverFeatures.Rivers
                     foreach (var ap in armPieces) if (ap.arm != r.arm) others.Add((ap.a, ap.b, ap.size));
                     int salt0 = 1800 + 50 * (r.arm >= 0 ? r.arm : 9);
                     var b = Braids.PlanOnDeltaLine(r.line, r.size, r.seaKeep, o.ApexKeep, o, others, GroundOk, Clear,
-                        salt => RiverNet.Hash01(seed, mx, mz, salt0 + salt), out var reason);
+                        salt => RiverNet.Hash01(seed, mx, mz, salt0 + salt), out var reason,
+                        (pts, edge) => TerrainRules.SlopeAlong(pts, model, o0, edge, out double max, out _) ? max : double.NaN);
                     if (b != null && !b.Channels.All(ch => ch.All(inside))) { b = null; reason = DeltaBraidStats.Reason.Outside; }
                     if (!repeatBuild) deltaBraidStats.Add(reason);
                     if (b == null) continue;

@@ -116,6 +116,7 @@ namespace RiverFeatures
             ["BraidDeltaChance"] = new("0..1", "Braids (experimental): chance per delta reach (each wet arm and the stem below the apex) of a braid."),
             ["BraidMaxPerDelta"] = new("0..9", "Braids (experimental): most braids per delta."),
             ["BraidMainStem"] = new("true/false", "Braids (paused, experimental): also try the old braids on wide main stems in long, flat valleys; they almost never fit. Keep off."),
+            ["BraidDeltaMaxSlope"] = new("0..1 blocks per block", "Braids (experimental): steepest estimated ground along a delta reach and across the room its side channels need; braids only form on flat deltas."),
             ["RapidsEnabled"] = new("true/false", "Experimental (1.1): rapids, shallow stony bands on steep-banked river stretches (/rffind rapids)."),
             ["FansEnabled"] = new("true/false", "Paused, experimental (1.1), keep off: alluvial fans where dry rivers and small tributary tips leave steep ground for flat ground (dry distributaries, gravel and sand cone). New chunks only."),
             ["FanChance"] = new("0..1", "Fans (experimental): chance per candidate node with a slope break."),

@@ -178,6 +178,8 @@ namespace RiverFeatures.Rivers
         public int BraidMaxPerDelta = 2;
         /// <summary>1.1.0-dev.11: also try the old braids on wide main stems in long, flat valleys (paused: they almost never fit). Off by default.</summary>
         public bool BraidMainStem = false;
+        /// <summary>1.1.0-dev.11: steepest ground (blocks per block) along a delta reach and across its side-channel room; braids only on flat deltas.</summary>
+        public double BraidDeltaMaxSlope = 0.04;
         /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cobbles and boulders (RapidSurface). Off by default.</summary>
         public bool RapidsEnabled = false;
         /// <summary>Paused, experimental (1.1): alluvial fans (Fans.Plan) where dry rivers and small tributary tips leave steep ground, with dry distributaries and a gravel and sand cone (FanSurface). Off by default.</summary>
@@ -298,6 +300,7 @@ namespace RiverFeatures.Rivers
             BraidMinReach = Clamp(BraidMinReach, 50, 3000, 300);
             BraidDeltaChance = Clamp(BraidDeltaChance, 0, 1, 0.5);
             BraidMaxPerDelta = Math.Clamp(BraidMaxPerDelta, 0, 9);
+            BraidDeltaMaxSlope = Clamp(BraidDeltaMaxSlope, 0, 1, 0.04);
             FanChance = Clamp(FanChance, 0, 1, 0.5);
             FanMinUpSlope = Clamp(FanMinUpSlope, 0, 2, 0.06);
             FanMaxDownSlope = Clamp(FanMaxDownSlope, 0, 1, 0.025);
@@ -335,7 +338,7 @@ namespace RiverFeatures.Rivers
         /// <summary>Delta braid options with the tunable keys applied (the arm gap follows DeltaArmGap).</summary>
         public DeltaBraidOptions DeltaBraids() => new DeltaBraidOptions
         {
-            Chance = BraidDeltaChance, MaxPerDelta = BraidMaxPerDelta, Clearance = Math.Max(8, DeltaArmGap),
+            Chance = BraidDeltaChance, MaxPerDelta = BraidMaxPerDelta, MaxSlope = BraidDeltaMaxSlope, Clearance = Math.Max(8, DeltaArmGap),
         };
 
         /// <summary>Fan options with the tunable keys applied (the rest keep FanOptions' defaults).</summary>

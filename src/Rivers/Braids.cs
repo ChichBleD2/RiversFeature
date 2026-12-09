@@ -119,13 +119,18 @@ namespace RiverFeatures.Rivers
         public double Clearance = 16;
         /// <summary>Narrowest side channel (half-width); fewer channels are tried before the reach is given up.</summary>
         public float MinSubSize = 3;
+        /// <summary>
+        /// Steepest ground allowed (blocks of estimated ground height per block, TerrainRules.SlopeAlong max, hi estimate) on the
+        /// reach's centre line and on the room line of every side that gets a side channel: braids only on flat deltas.
+        /// </summary>
+        public double MaxSlope = 0.04;
     }
 
     /// <summary>Why delta reaches got no braid (shutdown log). Thread-safe counters.</summary>
     public sealed class DeltaBraidStats
     {
         /// <summary>Ordered: a later reason means the reach got further through the checks.</summary>
-        public enum Reason { Chance, Dry, Short, Narrow, OwnGap, ChannelGap, OtherGap, Ground, Clearance, Outside, Limit, Placed }
+        public enum Reason { Chance, Dry, Short, Narrow, Slope, Room, OwnGap, ChannelGap, OtherGap, Ground, Clearance, Outside, Limit, Placed }
         public static readonly int Count = Enum.GetValues(typeof(Reason)).Length;
         readonly long[] counts = new long[Count];
 
@@ -389,7 +394,7 @@ namespace RiverFeatures.Rivers
         /// </summary>
         public static BraidReach PlanOnDeltaLine(List<P2> line, float size, double seaKeep, double apexKeep, DeltaBraidOptions o,
             IReadOnlyList<(P2 a, P2 b, float size)> others, Func<List<P2>, bool> groundOk, Func<List<P2>, float, double> clearance,
-            Func<int, double> rnd, out DeltaBraidStats.Reason reason)
+            Func<int, double> rnd, out DeltaBraidStats.Reason reason, Func<IReadOnlyList<P2>, double, double> slope = null)
         {
             reason = DeltaBraidStats.Reason.Chance;
             if (line == null || line.Count < 2 || o == null || rnd == null || !(size > 0)) return null;
@@ -431,18 +436,38 @@ namespace RiverFeatures.Rivers
                 if (others != null)
                     foreach (var ob in others)
                         if (RiverNet.DistToSegment(mid, ob.a, ob.b) < reachR) near.Add(ob);
+                var reach = new List<P2> { a0 };
+                for (int k = 1; k + 1 < line.Count; k++) if (arc[k] > s0 && arc[k] < s1) reach.Add(line[k]);
+                reach.Add(a1);
+
+                // Flat delta only: a gentle centre line, and flat ground out to the far edge of a side channel on every side
+                // that gets one (lateral room). A layout that needs a steep side is skipped.
+                bool flatPlus = true, flatMinus = true;
+                if (slope != null)
+                {
+                    double sc = slope(reach, 0);
+                    if (double.IsNaN(sc) || sc > o.MaxSlope) { if (DeltaBraidStats.Reason.Slope > best) best = DeltaBraidStats.Reason.Slope; continue; }
+                    double room = size + o.LateralMax * 2 * size + 2 * sub;
+                    double sp = slope(Offset(reach, room), room - size), sm = slope(Offset(reach, -room), room - size);
+                    flatPlus = !double.IsNaN(sp) && sp <= o.MaxSlope;
+                    flatMinus = !double.IsNaN(sm) && sm <= o.MaxSlope;
+                    if (!flatPlus && !flatMinus) { if (DeltaBraidStats.Reason.Room > best) best = DeltaBraidStats.Reason.Room; continue; }
+                }
+                bool anyLayout = false;
                 foreach (var layout in layouts)
                 {
+                    bool ok = true;
+                    for (int j = 0; j < count - 1 && ok; j++) ok = layout(j) >= 0 ? flatPlus : flatMinus;
+                    if (!ok) continue;
+                    anyLayout = true;
                     var channels = SubChannels(line, arc, s0, s1, count, size, sub, minGap, o.LateralMin, o.LateralMax, ramp, o.MeanderFrac, layout, rnd);
                     var r = CheckDelta(channels, line, size, sub, minGap, ramp, a0, a1, near, o, groundOk, clearance);
                     if (r > best) best = r;
                     if (r != DeltaBraidStats.Reason.Placed) continue;
                     reason = DeltaBraidStats.Reason.Placed;
-                    var reach = new List<P2> { a0 };
-                    for (int k = 1; k + 1 < line.Count; k++) if (arc[k] > s0 && arc[k] < s1) reach.Add(line[k]);
-                    reach.Add(a1);
                     return new BraidReach(reach, channels, size, sub, count, mid, new List<int>(), -1);
                 }
+                if (!anyLayout && DeltaBraidStats.Reason.Room > best) best = DeltaBraidStats.Reason.Room;
             }
             reason = best;
             return null;
