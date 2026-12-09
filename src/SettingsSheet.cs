@@ -122,6 +122,9 @@ namespace RiverFeatures
             ["FanMaxStreamSize"] = new("1..50", "Fans (experimental): only streams up to this half-width get fans."),
             ["FanFromDryRivers"] = new("true/false", "Fans (paused, experimental): whether dry rivers can be apex sources; off = only small tributary tips."),
             ["LagoonsEnabled"] = new("true/false", "Planned for 1.1 (coastal lagoons); no effect yet."),
+            ["RiverCharacterEnabled"] = new("true/false", "Experimental (1.1): sandy and rocky river reaches, with sand, gravel or stone exposed on the bed and a bank strip (/rffind river-sandy, river-rocky). New chunks only."),
+            ["RiverCharacterBankWidth"] = new("0..6 blocks", "River character (experimental): base width of the sand or gravel bank strip from the water (varies along the river); 0 = bed only."),
+            ["RiverCharacterRockyBias"] = new("-1..1", "River character (experimental): positive = stonier rivers, negative = sandier."),
         };
 
         static IEnumerable<FieldInfo> Keys(Type t) =>

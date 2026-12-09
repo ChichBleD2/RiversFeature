@@ -3,6 +3,13 @@
 ## 1.1.0 (unreleased)
 
 ### Added
+- Sandy and rocky river character (off by default: `RiverCharacterEnabled`). Experimental: each river reach is
+  sandy, rocky or mixed, from its bank slope, valley relief, width and distance from the sources, leaned by the local
+  rock (soft sedimentary rock sandier, hard crystalline rock stonier). Sand, or gravel with cobblestone and bare-rock
+  patches, replaces the top block of the river bed and of a bank strip beside the water, so it stays exposed instead of
+  sitting under soil or grass. The strip follows the channel Rivers carves, varies in width along the river and has a
+  ragged outer edge; the character changes smoothly between reaches. Tuning keys `RiverCharacterBankWidth` (3) and
+  `RiverCharacterRockyBias` (0). `/rffind river-sandy`, `river-mixed` and `river-rocky` find reaches. Version 1.1.0-dev.9.
 - Optional in-game settings page for the Config lib mod: every key of `riverfeatures-rivers.json` and
   `riverfeatures-lakes.json` with its range, default and meaning. Save writes the files through the mod's own code (same
   clamping, unknown keys and `ConfigVersion` kept, no YAML file). Lakes-file changes apply to new chunks at once, and

@@ -190,6 +190,12 @@ namespace RiverFeatures.Rivers
         public bool FanFromDryRivers = false;
         /// <summary>Planned for 1.1: coastal lagoons near river mouths. No effect yet.</summary>
         public bool LagoonsEnabled = false;
+        /// <summary>Experimental (1.1): sandy and rocky river character (RiverCharacter, RiverCharacterSurface): sand, gravel or stone on the bed and a bank strip. Off by default.</summary>
+        public bool RiverCharacterEnabled = false;
+        /// <summary>River character tuning: base width of the bank strip in blocks from the water (varied 0.6..1.4 x along the river, wider on sandy reaches). 0 = bed only.</summary>
+        public double RiverCharacterBankWidth = 3;
+        /// <summary>River character tuning: added to every reach's rockiness (-1..1): positive = stonier rivers, negative = sandier.</summary>
+        public double RiverCharacterRockyBias = 0;
 
         /// <summary>
         /// World-creation setting rhOxbowChance (worldconfig.json): a number 0..1 replaces OxbowChance for this world;
@@ -299,6 +305,8 @@ namespace RiverFeatures.Rivers
             TraceClearance = Clamp(TraceClearance, 0, 96, 24);
             OxbowRiverClearance = Clamp(OxbowRiverClearance, 0, 96, 20);
             BranchMinSpacing = Clamp(BranchMinSpacing, 0, 200, 32);
+            RiverCharacterBankWidth = Clamp(RiverCharacterBankWidth, 0, 6, 3);
+            RiverCharacterRockyBias = Clamp(RiverCharacterRockyBias, -1, 1, 0);
         }
 
         public TraceOptions Traces() => new TraceOptions

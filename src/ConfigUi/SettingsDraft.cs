@@ -173,7 +173,7 @@ namespace RiverFeatures
             if (name.StartsWith("Oxbow") || name.StartsWith("Trace") || name == "DryOxbowShare") return "Oxbows and traces";
             if (name.StartsWith("Dry")) return "Dry rivers";
             if (name.StartsWith("Headwater") || name == "TerrainNoiseShare") return "Headwaters and terrain estimate";
-            if (name.StartsWith("Braid") || name.StartsWith("Rapid") || name.StartsWith("Fan")) return "Experimental (1.1)";
+            if (name.StartsWith("Braid") || name.StartsWith("Rapid") || name.StartsWith("Fan") || name.StartsWith("RiverCharacter")) return "Experimental (1.1)";
             return "Other";
         }
 
