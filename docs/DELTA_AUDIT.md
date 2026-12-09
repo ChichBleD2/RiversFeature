@@ -57,7 +57,7 @@ dev.17 adds one shutdown line, `1.1.0-dev.17 river mouths by delta outcome`. It 
 | Chance | The delta roll missed. |
 | NoCoast | No shoreline within 2000 blocks of the mouth. |
 | StemTooShort | The stem ends before the apex distance. |
-| NoArmFits | Every arm failed. Per arm tried, the line also counts ArmNoSea, ArmCrowded and ArmTooHigh. |
+| NoArmFits | Every arm failed. Per arm tried, the line also counts ArmNoSea, ArmCrowded, ArmTooHigh and ArmCrossesRiver. |
 | BraidedRetry | A Braided delta was tried again at the usual apex distance. |
 | Planned | At least one arm fits. |
 | Outside | Too close to the Rivers region edge. |
@@ -68,6 +68,9 @@ The line also gives the number of mouths without an ocean map.
 ## 2. Test boost (applied to your `riverfeatures-rivers.json`)
 
 Your previous file is saved next to it as `riverfeatures-rivers.json.before-braid-boost`. Copy it back to undo.
+
+**Reverted (1.1.0-dev.21, 2026-12-09):** the boost is no longer active. `riverfeatures-rivers.json` was restored from
+`.before-braid-boost` and holds the normal values in the "Was" column. The table is kept as a recipe for later tests.
 
 | Key | Was | Test value | Effect |
 |---|---|---|---|

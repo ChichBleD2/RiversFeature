@@ -11,6 +11,12 @@ Version 1.1.0-dev.21 consolidates all development lines; 1.1.0-dev.20 kept delta
   `RiversFeature`. The code is the same as 1.1.0-dev.20, plus `docs/CONQUEST_COMPAT.md` (the Conquest Landform
   Overhaul lake-setting audit). See `docs/CONSOLIDATION.md`.
 
+### Fixed (1.1.0-dev.21: post-consolidation review)
+
+- Braided deltas could plan only 3 arms in a low-branching climate. They now always plan 4 to 8, as 1.1.0-dev.18
+  describes. Arms that do not fit are still dropped.
+- `dotnet build` and `dotnet test` fall back to `%APPDATA%\Vintagestory` when `VINTAGE_STORY` is not set.
+
 ### Fixed (1.1.0-dev.20: delta arms crossing other rivers)
 
 - A delta arm could cut straight across another river or one of the same river's tributaries in an X (-4399, 30793).

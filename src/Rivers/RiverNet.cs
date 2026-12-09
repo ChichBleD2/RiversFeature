@@ -353,7 +353,7 @@ namespace RiverFeatures.Rivers
             int tail = rnd(8) < 0.25 ? 1 + (int)(rnd(7) * 3) : 0;
             int k2 = kind == DeltaKind.Small ? 2 + (scale >= 1.6 ? 1 : 0) + (rnd(8) < 0.3 ? 1 : 0)
                 : kind == DeltaKind.Shallow ? Math.Clamp(1 + (int)Math.Floor(Math.Pow(rnd(2), 1.25) * 6 * (0.6 + 0.8 * branching) * Math.Sqrt(scale)), 1, 8)
-                : kind == DeltaKind.Braided ? Math.Clamp(4 + (int)(rnd(2) * 4) + extra, 3, 8)   // 1.1.0-dev.18: many narrow arms (was 2..6 wide ones)
+                : kind == DeltaKind.Braided ? Math.Clamp(4 + (int)(rnd(2) * 4) + extra, 4, 8)   // 1.1.0-dev.18: 4..8 narrow arms (was 2..6 wide ones); low branching no longer drops it to 3
                 : Math.Clamp(o.MinBranches + (int)(rnd(2) * (o.MaxBranches - o.MinBranches + 1)) + extra + tail, 2, 8);
             rolled = k2;
             bool flip = k2 == 1 && rnd(9) < 0.5;   // a lone distributary leaves on either side
@@ -603,7 +603,6 @@ namespace RiverFeatures.Rivers
         /// <summary>1.1.0-dev.14: length (blocks) over which delta channels taper out before the sea reach (32, at most the reach). Pure.</summary>
         public static double SeaTaper(double maxSeaReach) => Math.Clamp(maxSeaReach, 8, 32);
 
-        /// <summary>The main stem as a polyline from the mouth's Start upstream (at most 12 nodes). Pure.</summary>
         /// <summary>
         /// 1.1.0-dev.20 (-4399,30793: a delta arm crossed another channel in an X): what a delta's arms and cross-links must keep
         /// clear of besides their own stem and each other. Every node of this river off the main stem (its tributaries and
@@ -646,6 +645,7 @@ namespace RiverFeatures.Rivers
             return LakeShapes.Clearance(pieces, obstacles, joinAt, joinRadius) < gap;
         }
 
+        /// <summary>The main stem as a polyline from the mouth's Start upstream (at most 12 nodes). Pure.</summary>
         public static List<P2> StemLine(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth)
         {
             var path = new List<P2>();

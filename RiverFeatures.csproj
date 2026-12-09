@@ -16,6 +16,8 @@
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == ''">$([System.Environment]::GetEnvironmentVariable('VINTAGE_STORY'))</VINTAGE_STORY>
+    <!-- Neither set: the game's default Windows install folder, if it is there (plain `dotnet build` / `dotnet test`). -->
+    <VINTAGE_STORY Condition="'$(VINTAGE_STORY)' == '' And Exists('$(APPDATA)/Vintagestory/VintagestoryAPI.dll')">$(APPDATA)/Vintagestory</VINTAGE_STORY>
   </PropertyGroup>
 
   <ItemGroup>

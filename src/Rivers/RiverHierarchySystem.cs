@@ -863,7 +863,6 @@ namespace RiverFeatures.Rivers
                         var apex = deltaApex;
                         double rise = 160 + 160 * RiverNet.Hash01(seed, mx, mz, 730);
                         // 1.1.0-dev.18: a Braided delta's stem is shallow (no groove) only up to the apex. 1.1.0-dev.16 kept it shallow on
-
                         // past the apex, one wide shallow flood; that stretch is now braided by side channels instead (BraidNet).
                         double amp = 0.1 + 0.2 * RiverNet.Hash01(seed, mx, mz, 731), waves = 1 + Math.Floor(RiverNet.Hash01(seed, mx, mz, 732) * 3);
                         double phase = 2 * Math.PI * RiverNet.Hash01(seed, mx, mz, 733);

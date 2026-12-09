@@ -39,6 +39,21 @@ namespace RiverFeatures.Tests.Rivers
             Assert.True(varied);
         }
 
+        [Fact]
+        public void BraidedDelta_PlansFourToEightArms_EvenWithLowBranching()
+        {
+            // CHANGELOG 1.1.0-dev.18: Braided deltas plan 4 to 8 arms. A low-branching climate (extra = -1) used to roll 3.
+            foreach (double branching in new[] { 0.0, 0.5, 1.0 })
+                for (int s = 1; s <= 40; s++)
+                {
+                    var net = River();
+                    RiverNet.CoastDelta(net, RiverNet.Classify(net), 0, 50, Braided(), Ocean, 30, null, salt => RiverNet.Hash01(s, 7, 11, salt),
+                        out _, out int rolled, 24, 1.0, branching);
+                    if (rolled == 0) continue;
+                    Assert.InRange(rolled, 4, 8);
+                }
+        }
+
         static List<List<P2>> Fan(P2 apex, int n, double len, double spreadDeg)
         {
             var arms = new List<List<P2>>();
