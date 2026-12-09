@@ -73,8 +73,9 @@ namespace RiverFeatures
             ["DeltaWidthShare"] = new("0.1..1", "Distributary width as a share of the mouth."),
             ["DeltaMaxRise"] = new("0..200 blocks", "Channels whose banks stand higher above the sea bend less, then are dropped."),
             ["DeltaArmGap"] = new("0..64 blocks", "Least land between neighbouring delta arms and between an arm and the main stem. Arms that cannot keep it are left out."),
-            ["DeltaSmallShare"] = new("0..1", "Share of small deltas."),
-            ["DeltaShallowShare"] = new("0..1 - DeltaSmallShare", "Share of shallow deltas (the rest carve)."),
+            ["DeltaSmallShare"] = new("0..1 (weight)", "Delta type split, weight of SMALL deltas (a simple mouth with a small delta). The three type weights (DeltaSmallShare, DeltaShallowShare, DeltaCarvingShare) are normalised: 0.334 / 0.333 / 0.333 is about a third each. Climate looks (sandy, marshy, overgrown, dry, intermittent, rocky) are chosen separately, for every type."),
+            ["DeltaShallowShare"] = new("0..1 (weight)", "Delta type split, weight of SHALLOW deltas (a slow, shallow, flat delta plain)."),
+            ["DeltaCarvingShare"] = new("0..1 (weight)", "Delta type split, weight of CARVING deltas (distributaries carved as channels). Older files get 1 - small - shallow, so their split stays the same."),
             ["ShallowDeltaDepth"] = new("1..6 blocks", "Depth of the shallow delta plain (it varies 1..3 blocks of water)."),
             ["ShallowDeltaGrooveDepth"] = new("0..6 blocks", "Extra depth of each shallow channel's centre groove (plus 1..5 per delta)."),
             ["DeltaScaleMin"] = new("0.3..2.5", "Smallest delta size factor."),
@@ -118,6 +119,12 @@ namespace RiverFeatures
             ["BraidMainStem"] = new("true/false", "Braids (paused, experimental): also try the old braids on wide main stems in long, flat valleys; they almost never fit. Keep off."),
             ["BraidDeltaMaxSlope"] = new("0..1 blocks per block", "Braids (experimental): steepest estimated ground along a delta reach and across the room its side channels need; braids only form on flat deltas."),
             ["RapidsEnabled"] = new("true/false", "Experimental (1.1): rapids, shallow stony bands on steep-banked river stretches (/rffind rapids)."),
+            ["RapidChance"] = new("0..1", "Rapids (experimental): chance per eligible river node."),
+            ["RapidMinSlope"] = new("0..2 blocks per block", "Rapids (experimental): least bank ground slope for a rapid."),
+            ["RapidMaxSlope"] = new("RapidMinSlope..4 blocks per block", "Rapids (experimental): steepest bank ground slope still used."),
+            ["RapidMinRiverSize"] = new("1..50", "Rapids (experimental): no rapids on narrower channels (Rivers' size, half-width)."),
+            ["RapidMaxPerRiver"] = new("0..20", "Rapids (experimental): most rapids per river (0 = none)."),
+            ["RapidKeepClear"] = new("0..2000 blocks", "Rapids (experimental): least distance from mouths, confluences, lakes, other features and other rapids."),
             ["FansEnabled"] = new("true/false", "Paused, experimental (1.1), keep off: alluvial fans where dry rivers and small tributary tips leave steep ground for flat ground (dry distributaries, gravel and sand cone). New chunks only."),
             ["FanChance"] = new("0..1", "Fans (experimental): chance per candidate node with a slope break."),
             ["FanMinUpSlope"] = new("0..2 blocks per block", "Fans (experimental): least ground slope upstream of the apex, measured on the landform away from Rivers' flattened valley."),
@@ -144,7 +151,7 @@ namespace RiverFeatures
         public static string Build(TerrainWatersConfig lakes, HierarchyConfig rivers)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("River Features 1.1.0-dev.11 settings reference (rewritten at every server start; editing THIS file changes nothing).");
+            sb.AppendLine("River Features 1.1.0-dev.12 settings reference (rewritten at every server start; editing THIS file changes nothing).");
             sb.AppendLine("Edit the numbers in the two JSON files next to it, then restart the server (or /riverfeatures reload for the lakes file).");
             sb.AppendLine("Changes apply to newly generated chunks only. A world-creation setting other than 'Default' overrides its key for that world.");
             sb.AppendLine("Out-of-range values are clamped at load, a value that is not a number falls back to the default; the server log names both.");

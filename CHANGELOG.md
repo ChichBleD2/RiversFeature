@@ -2,6 +2,21 @@
 
 ## 1.1.0 (unreleased)
 
+Version 1.1.0-dev.12 (ConfigLib fixes) adds the delta type split's third weight and the rapids tuning keys; the file format
+version is now 13.
+
+### Fixed
+- ConfigLib page: hovering a setting with a long description (for example `MaxRiverLengthBlocks`) could send a fullscreen
+  game to the tray. The single-line tooltip ran past the game window, so ImGui opened it as a separate window. Tooltips
+  now wrap and stay inside the game window, and page messages are shown as plain text.
+
+### Added
+- `DeltaCarvingShare` (0.333): the delta type split is now three weights, small / shallow / carving (0.334 / 0.333 /
+  0.333), normalised so they need not add up to 1. Older files get carving = 1 - small - shallow, so their split stays
+  the same. The ConfigLib page shows the resulting split in percent.
+- Rapids tuning keys (defaults are the former built-in values): `RapidChance` (0.35), `RapidMinSlope` (0.08),
+  `RapidMaxSlope` (1), `RapidMinRiverSize` (6), `RapidMaxPerRiver` (3), `RapidKeepClear` (150).
+
 Version 1.1.0-dev.11 un-pauses braids and moves them into deltas. Version 1.1.0-dev.10 was a test build that combined the
 delta arms rework and the sandy and rocky river character (both first built as 1.1.0-dev.9 on separate branches). The file
 format version stays 12.

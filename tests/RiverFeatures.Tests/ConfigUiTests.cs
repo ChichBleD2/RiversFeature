@@ -142,3 +142,80 @@ namespace RiverFeatures.Tests
         }
     }
 }
+
+namespace RiverFeatures.Tests
+{
+    /// <summary>Version 13 keys: the three-way delta type split and the rapids tuning keys.</summary>
+    public class ConfigV13Tests
+    {
+        [Fact]
+        public void DeltaSplit_DefaultsMatchTheOldTwoKeySplit()
+        {
+            var c = new HierarchyConfig();
+            var (s, h, k) = c.DeltaTypeShares();
+            Assert.Equal(0.334, s, 3);
+            Assert.Equal(0.333, h, 3);
+            Assert.Equal(0.333, k, 3);
+            var d = c.Delta();
+            Assert.Equal(0.334, d.SmallShare, 3);
+            Assert.Equal(0.333, d.ShallowShare, 3);
+        }
+
+        [Fact]
+        public void DeltaSplit_WeightsAreNormalised()
+        {
+            var c = new HierarchyConfig { DeltaSmallShare = 0, DeltaShallowShare = 1, DeltaCarvingShare = 1 };
+            var (s, h, k) = c.DeltaTypeShares();
+            Assert.Equal(0, s, 6);
+            Assert.Equal(0.5, h, 6);
+            Assert.Equal(0.5, k, 6);
+            var zero = new HierarchyConfig { DeltaSmallShare = 0, DeltaShallowShare = 0, DeltaCarvingShare = 0 };
+            zero.Sanitize();
+            Assert.Equal(0.334, zero.DeltaTypeShares().small, 3);
+        }
+
+        [Fact]
+        public void Migrate_OldFileKeepsItsSplit()
+        {
+            var c = Newtonsoft.Json.JsonConvert.DeserializeObject<HierarchyConfig>("{\"ConfigVersion\": 12, \"DeltaSmallShare\": 0.5, \"DeltaShallowShare\": 0.2}");
+            Assert.True(c.Migrate());
+            c.Sanitize();
+            Assert.Equal(HierarchyConfig.CurrentVersion, c.ConfigVersion);
+            Assert.Equal(0.3, c.DeltaCarvingShare, 6);
+            var (s, h, k) = c.DeltaTypeShares();
+            Assert.Equal(0.5, s, 6);
+            Assert.Equal(0.2, h, 6);
+            Assert.Equal(0.3, k, 6);
+        }
+
+        [Fact]
+        public void Rapids_KeysReachTheOptionsAndDefaultsAreUnchanged()
+        {
+            var def = new RapidOptions();
+            var o = new HierarchyConfig().Rapids();
+            Assert.Equal(def.Chance, o.Chance);
+            Assert.Equal(def.MinSlope, o.MinSlope);
+            Assert.Equal(def.MaxSlope, o.MaxSlope);
+            Assert.Equal(def.MinRiverSize, o.MinRiverSize);
+            Assert.Equal(def.MaxPerRiver, o.MaxPerRiver);
+            Assert.Equal(def.KeepClear, o.KeepClear);
+            var c = new HierarchyConfig { RapidChance = 2, RapidMinSlope = 0.5, RapidMaxSlope = 0.1, RapidMaxPerRiver = 99 };
+            c.Sanitize();
+            Assert.Equal(1, c.RapidChance);
+            Assert.Equal(0.5, c.RapidMaxSlope); // never below the minimum
+            Assert.Equal(20, c.Rapids().MaxPerRiver);
+        }
+
+        [Fact]
+        public void Page_ShowsTheNewKeysAndTheSplit()
+        {
+            var d = new SettingsDraft(new HierarchyConfig(), new TerrainWatersConfig());
+            Assert.NotNull(d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.DeltaCarvingShare)));
+            Assert.Equal(SettingsDraft.DeltaGroup, d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.DeltaCarvingShare)).Group);
+            Assert.NotNull(d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.RapidKeepClear)));
+            Assert.Equal("Delta type split with these weights: small 33%, shallow 33%, carving 33%.", d.DeltaSplitText());
+            d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.DeltaSmallShare)).Value = 0.0;
+            Assert.Equal("Delta type split with these weights: small 0%, shallow 50%, carving 50%.", d.DeltaSplitText());
+        }
+    }
+}

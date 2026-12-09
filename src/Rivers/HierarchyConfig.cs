@@ -52,7 +52,7 @@ namespace RiverFeatures.Rivers
 
         /// <summary>File layout version; files from 0.1.0 (version 0/1) get the new oxbow defaults where they still hold the old ones.</summary>
         public int ConfigVersion = 0; // a file without the key is from 0.1.0; Migrate() sets CurrentVersion
-        public const int CurrentVersion = 12;
+        public const int CurrentVersion = 13;
 
         /// <summary>Upgrades an older file in place; returns true when anything changed (the caller saves).</summary>
         public bool Migrate()
@@ -67,6 +67,8 @@ namespace RiverFeatures.Rivers
             }
             if (ConfigVersion < 6 && DeltaSmallShare == 0.35 && DeltaShallowShare == 0.3) { DeltaSmallShare = 0.334; DeltaShallowShare = 0.333; }
             if (ConfigVersion < 7 && LakeRiverClearance == 14) LakeRiverClearance = 32;
+            // Version 13: the delta type split got its third weight; carving was "the rest" before, so an old file keeps its split.
+            if (ConfigVersion < 13) DeltaCarvingShare = Math.Round(Math.Max(0, 1 - DeltaSmallShare - DeltaShallowShare), 3);
             // Versions 3 to 12 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags, braid and fan tuning); no upgrade ever turns a feature on; their defaults come from the field initialisers.
             ConfigVersion = CurrentVersion;
             return true;
@@ -109,6 +111,8 @@ namespace RiverFeatures.Rivers
         /// <summary>Flight test 9: delta types. Small = a simple mouth with a short two-channel delta; Shallow = a long, wide, slow delta whose channels (and the river's last stretch) are at most ShallowDeltaDepth deep with gentle banks; the rest carve the full delta.</summary>
         public double DeltaSmallShare = 0.334; // flight test 11: a third each (small, shallow, carving)
         public double DeltaShallowShare = 0.333;
+        /// <summary>Version 13: carving deltas get their own weight. The three type weights (small, shallow, carving) are normalised, so they need not add up to 1.</summary>
+        public double DeltaCarvingShare = 0.333;
         public int ShallowDeltaDepth = 2;
         /// <summary>Flight test 11: rivulets in shallow deltas, a narrow groove this many blocks below the flat delta floor along each channel (0 = off).</summary>
         public double ShallowDeltaGrooveDepth = 3;
@@ -182,6 +186,16 @@ namespace RiverFeatures.Rivers
         public double BraidDeltaMaxSlope = 0.04;
         /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cobbles and boulders (RapidSurface). Off by default.</summary>
         public bool RapidsEnabled = false;
+        /// <summary>Rapids tuning (version 13; defaults are the former built-in values): chance per eligible node.</summary>
+        public double RapidChance = 0.35;
+        /// <summary>Rapids tuning: least and steepest bank ground slope (blocks per block) for a rapid.</summary>
+        public double RapidMinSlope = 0.08;
+        public double RapidMaxSlope = 1.0;
+        /// <summary>Rapids tuning: no rapids on narrower channels (Rivers' size, half-width).</summary>
+        public double RapidMinRiverSize = 6;
+        public int RapidMaxPerRiver = 3;
+        /// <summary>Rapids tuning: least distance from mouths, confluences, lakes, features and other rapids.</summary>
+        public double RapidKeepClear = 150;
         /// <summary>Paused, experimental (1.1): alluvial fans (Fans.Plan) where dry rivers and small tributary tips leave steep ground, with dry distributaries and a gravel and sand cone (FanSurface). Off by default.</summary>
         public bool FansEnabled = false;
         /// <summary>Fan tuning (1.1, experimental; FanOptions): chance per candidate node with a slope break.</summary>
@@ -284,7 +298,15 @@ namespace RiverFeatures.Rivers
             DeltaMaxRise = Clamp(DeltaMaxRise, 0, 200, 6);
             DeltaArmGap = Clamp(DeltaArmGap, 0, 64, 16);
             DeltaSmallShare = Clamp(DeltaSmallShare, 0, 1, 0.334);
-            DeltaShallowShare = Clamp(DeltaShallowShare, 0, 1 - DeltaSmallShare, 0.333);
+            DeltaShallowShare = Clamp(DeltaShallowShare, 0, 1, 0.333);
+            DeltaCarvingShare = Clamp(DeltaCarvingShare, 0, 1, 0.333);
+            if (DeltaSmallShare + DeltaShallowShare + DeltaCarvingShare <= 0) { DeltaSmallShare = 0.334; DeltaShallowShare = 0.333; DeltaCarvingShare = 0.333; }
+            RapidChance = Clamp(RapidChance, 0, 1, 0.35);
+            RapidMinSlope = Clamp(RapidMinSlope, 0, 2, 0.08);
+            RapidMaxSlope = Clamp(RapidMaxSlope, RapidMinSlope, 4, 1.0);
+            RapidMinRiverSize = Clamp(RapidMinRiverSize, 1, 50, 6);
+            RapidMaxPerRiver = Math.Clamp(RapidMaxPerRiver, 0, 20);
+            RapidKeepClear = Clamp(RapidKeepClear, 0, 2000, 150);
             ShallowDeltaGrooveDepth = Clamp(ShallowDeltaGrooveDepth, 0, 6, 3);
             ShallowDeltaDepth = Math.Clamp(ShallowDeltaDepth, 1, 6);
             MouthShallowRange = Clamp(MouthShallowRange, 0, 255, 60);
@@ -348,11 +370,29 @@ namespace RiverFeatures.Rivers
             Enabled = FansEnabled, FromDryRivers = FanFromDryRivers,
         };
 
+        /// <summary>
+        /// The delta type split as shares that add up to 1: the three weights (DeltaSmallShare, DeltaShallowShare, DeltaCarvingShare)
+        /// normalised. The defaults (0.334, 0.333, 0.333) give the same split as before version 13. Pure.
+        /// </summary>
+        public (double small, double shallow, double carving) DeltaTypeShares()
+        {
+            double s = Math.Max(0, DeltaSmallShare), h = Math.Max(0, DeltaShallowShare), c = Math.Max(0, DeltaCarvingShare), sum = s + h + c;
+            if (!(sum > 0) || double.IsInfinity(sum)) return (0.334, 0.333, 0.333);
+            return (s / sum, h / sum, c / sum);
+        }
+
+        /// <summary>Rapid options with the tunable keys applied (the rest keep RapidOptions' defaults).</summary>
+        public RapidOptions Rapids() => new RapidOptions
+        {
+            Chance = RapidChance, MinSlope = RapidMinSlope, MaxSlope = RapidMaxSlope, MinRiverSize = (float)RapidMinRiverSize,
+            MaxPerRiver = RapidMaxPerRiver, KeepClear = RapidKeepClear,
+        };
+
         public DeltaOptions Delta() => new DeltaOptions
         {
             Chance = DeltaChance, MinRiverSize = DeltaMinRiverSize, MinBranches = DeltaMinBranches, MaxBranches = DeltaMaxBranches,
             SpreadDegrees = DeltaSpreadDegrees, MinLength = DeltaMinLength, MaxLength = DeltaMaxLength, WidthShare = DeltaWidthShare,
-            MinBranchSize = TributaryMinSize, SmallShare = DeltaSmallShare, ShallowShare = DeltaShallowShare,
+            MinBranchSize = TributaryMinSize, SmallShare = DeltaTypeShares().small, ShallowShare = DeltaTypeShares().shallow,
             ArmGap = DeltaArmGap,
         };
 

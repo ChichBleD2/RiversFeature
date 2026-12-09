@@ -44,7 +44,7 @@ namespace RiverFeatures
             {
                 if (!capi.IsSinglePlayer || !ConfigUiHost.ServerHere)
                 {
-                    ImGui.TextWrapped("River Features settings belong to the server and are edited where the server runs: in single player, "
+                    Wrapped("River Features settings belong to the server and are edited where the server runs: in single player, "
                         + "or on the server with /riverfeatures show | set | reload (riverfeatures-lakes.json) and by editing "
                         + "ModConfig/riverfeatures-rivers.json there (read when the world loads).");
                     return none;
@@ -60,7 +60,7 @@ namespace RiverFeatures
                 if (draft == null)
                 {
                     draft = ConfigUiHost.LoadDraft(out loadError);
-                    if (draft == null) { ImGui.TextWrapped("Could not read the River Features settings: " + loadError); return none; }
+                    if (draft == null) { Wrapped("Could not read the River Features settings: " + loadError); return none; }
                 }
 
                 if (pressed.Save && !saving) StartSave();
@@ -80,12 +80,13 @@ namespace RiverFeatures
                         ImGui.TextDisabled(group.Key);
                         ImGui.Separator();
                         foreach (var row in group) DrawRow(row);
+                        if (group.Key == SettingsDraft.DeltaGroup) Wrapped(draft.DeltaSplitText());
                     }
                 }
             }
             catch (Exception e)
             {
-                ImGui.TextWrapped("River Features settings page error: " + e.Message);
+                Wrapped("River Features settings page error: " + e.Message);
             }
             var shown = new ControlButtons(false) { Save = true, Restore = true, Defaults = true };
             return shown;
@@ -104,11 +105,11 @@ namespace RiverFeatures
 
         static void Header()
         {
-            ImGui.TextWrapped("Save writes the River Features config files. " + ConfigUiHost.NewChunksOnly + " " + ConfigUiHost.RiversOnReload
+            Wrapped("Save writes the River Features config files. " + ConfigUiHost.NewChunksOnly + " " + ConfigUiHost.RiversOnReload
                 + " A world-creation setting other than 'Default' still overrides its key in that world. Hover a setting for its range and meaning.");
             if (draft.HasChanges) ImGui.TextColored(new System.Numerics.Vector4(1f, 0.8f, 0.3f, 1f), "Unsaved changes.");
-            if (!string.IsNullOrEmpty(status)) ImGui.TextWrapped(status);
-            if (!string.IsNullOrEmpty(loadError)) ImGui.TextWrapped(loadError);
+            if (!string.IsNullOrEmpty(status)) Wrapped(status);
+            if (!string.IsNullOrEmpty(loadError)) Wrapped(loadError);
             ImGui.Separator();
         }
 
@@ -138,12 +139,35 @@ namespace RiverFeatures
                 if (ImGui.InputText(label, ref v, 2048)) row.Value = SettingsDraft.SplitList(v);
             }
             if (ImGui.IsItemHovered())
-                ImGui.SetTooltip(Escape(row.Name + "  (" + row.Range + ", default " + SettingsDraft.Text(row.Default) + ")\n" + row.Meaning));
+                Tooltip(row.Name + "  (" + row.Range + ", default " + SettingsDraft.Text(row.Default) + ")\n" + row.Meaning);
             if (row.Changed) { ImGui.SameLine(); ImGui.TextDisabled("*"); }
         }
 
-        /// <summary>SetTooltip takes a printf format: a literal % must be doubled.</summary>
-        static string Escape(string s) => (s ?? "").Replace("%", "%%");
+        /// <summary>
+        /// Hover text, wrapped at about 32 em. A single-line SetTooltip as wide as the longest descriptions (MaxRiverLengthBlocks,
+        /// about 600 characters) runs past the game window; VSImGui has multi-viewport support, so ImGui then opens the tooltip
+        /// as a separate OS window, and a fullscreen game loses focus and goes to the tray. Wrapped, it stays inside the game
+        /// window. TextUnformatted: the text is not a printf format.
+        /// </summary>
+        static void Tooltip(string text)
+        {
+            if (!ImGui.BeginTooltip()) return;
+            ImGui.PushTextWrapPos(ImGui.GetFontSize() * TooltipWidthEm);
+            ImGui.TextUnformatted(text ?? "");
+            ImGui.PopTextWrapPos();
+            ImGui.EndTooltip();
+        }
+
+        /// <summary>Tooltip wrap width in font heights (about 420 px at the default 13 px font).</summary>
+        public const float TooltipWidthEm = 32f;
+
+        /// <summary>Wrapped text that is shown as it is (ImGui.TextWrapped would read a % in a message as a printf format).</summary>
+        static void Wrapped(string text)
+        {
+            ImGui.PushTextWrapPos(0f);
+            ImGui.TextUnformatted(text ?? "");
+            ImGui.PopTextWrapPos();
+        }
 #else
         public static bool Register(ICoreClientAPI api) => false;
 #endif
