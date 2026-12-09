@@ -79,7 +79,7 @@ namespace RiverFeatures
         const string KindsHelp = "river [all] [minBlocks] [maxBlocks] (by main-stem length, rivers within 24000 blocks of you; no numbers = the longest; all = the whole session), lake (source lakes; plain lakes are deferred in 1.0.0), lake-source (-oval, -finger, -winding, -lobed, -teardrop), delta (shape: small, carving, shallow, braided; look: sandy, marshy, overgrown, dry, intermittent, rocky; e.g. delta-marshy, delta-shallow-dry), oxbow, oxbow-dry, dry-river, trace (-channel, -backwater, -pocket), swamp, braid, rapids, fan, river-sandy, river-mixed and river-rocky (1.1, experimental, only when enabled); '/rffind kinds' lists what was logged";
         /// <summary>
         /// 1.1.0-dev.12: the /rffind reply when nothing of <paramref name="kind"/> was logged. For braids it says why when they
-        /// are off: BraidsEnabled is false by default, so no braid is ever made or logged until it is switched on. Pure.
+        /// are off (BraidsEnabled false in the config file): no braid is made or logged until it is switched on. Pure.
         /// </summary>
         public static string NoHits(string kind, bool braidsEnabled)
         {

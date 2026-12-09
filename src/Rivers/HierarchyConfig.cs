@@ -178,9 +178,9 @@ namespace RiverFeatures.Rivers
         /// <summary>Flight test 16: least land (blocks) between a tributary and any channel it is not joined to; a tributary running closer (base Rivers branches can run right beside the main stem) is cut back from there. 0 = off.</summary>
         public double BranchMinSpacing = 32;
 
-        // ---- 1.1: feature flags (BraidsEnabled and RapidsEnabled are experimental; the others are read and saved but not used yet) ----
-        /// <summary>Experimental (1.1): braided channels (BraidNet) with bars (BraidSurface), and the Braided delta type. Off by default.</summary>
-        public bool BraidsEnabled = false;
+        // ---- 1.1: feature flags (BraidsEnabled and RapidsEnabled are on by default since 1.1.0-dev.22; the others are read and saved but not used yet) ----
+        /// <summary>Experimental (1.1): braided channels (BraidNet) with bars (BraidSurface), and the Braided delta type. On by default since 1.1.0-dev.22 (existing files keep their value).</summary>
+        public bool BraidsEnabled = true;
         /// <summary>1.1.0-dev.16: braids also on main stems and large tributaries over low, flat ground (not only in deltas).</summary>
         public bool BraidOnRivers = true;
         /// <summary>1.1.0-dev.16: chance per slot along a river line (one braid's length plus BraidSpacing) of a braid.</summary>
@@ -205,8 +205,8 @@ namespace RiverFeatures.Rivers
         public double BraidedApexReach = 0.6;
         /// <summary>1.1.0-dev.16: weight of the Braided delta type next to DeltaSmallShare, DeltaShallowShare and DeltaCarvingShare (BraidsEnabled only).</summary>
         public double DeltaBraidedShare = 0.333;
-        /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cobbles and boulders (RapidSurface). Off by default.</summary>
-        public bool RapidsEnabled = false;
+        /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cobbles and boulders (RapidSurface). On by default since 1.1.0-dev.22 (existing files keep their value).</summary>
+        public bool RapidsEnabled = true;
         /// <summary>Rapids tuning (version 13; defaults are the former built-in values): chance per eligible node.</summary>
         public double RapidChance = 0.35;
         /// <summary>Rapids tuning: least and steepest bank ground slope (blocks per block) for a rapid.</summary>

@@ -2,8 +2,14 @@
 
 ## 1.1.0 (unreleased)
 
-Version 1.1.0-dev.21 consolidates all development lines; 1.1.0-dev.20 kept delta arms off other rivers; 1.1.0-dev.19 fixed the Watersheds map lookup; 1.1.0-dev.18 reworked the Braided delta geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version stays 14. See
+Version 1.1.0-dev.22 turns braids and rapids on by default; 1.1.0-dev.21 consolidated all development lines; 1.1.0-dev.20 kept delta arms off other rivers; 1.1.0-dev.19 fixed the Watersheds map lookup; 1.1.0-dev.18 reworked the Braided delta geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version stays 14. See
 `docs/DELTA_AUDIT.md`.
+
+### Changed (1.1.0-dev.22: braids and rapids on by default)
+
+- `BraidsEnabled` and `RapidsEnabled` now default to `true`. New config files, and older files that do not have these
+  keys yet, get braids, Braided deltas and rapids. A value already written in `riverfeatures-rivers.json` is kept.
+- With braids on, the default delta type split is a quarter each for small, shallow, carving and braided.
 
 ### Changed (1.1.0-dev.21: consolidation)
 

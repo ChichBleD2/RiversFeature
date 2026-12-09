@@ -223,7 +223,7 @@ namespace RiverFeatures.Rivers
                     + statDeltaBraidChannels + " side channels)" + (braidsOff ? "; switched off after an error (see above)" : "")
                     + "; rivers without a terrain estimate " + statBraidNoTerrain + "; river slots by outcome: " + braidStats + "; delta slots by outcome: " + deltaBraidStats + "."));
             // 1.1.0-dev.16: why river mouths got no delta, so a low delta count can be traced to one check.
-            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.21 river mouths by delta outcome: "
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.22 river mouths by delta outcome: "
                 + string.Join(", ", Enum.GetValues(typeof(DeltaOutcome)).Cast<DeltaOutcome>().Select(o => o + " " + Interlocked.Read(ref statDeltaOutcome[(int)o])))
                 + "; mouths without an ocean map " + statDeltaNoOcean + " (no terrain/ocean map bound: no deltas at all)"
                 + ". Per mouth: TooNarrow (below DeltaMinRiverSize), Chance (DeltaChance x (0.5 + width share) missed), NoCoast (no shoreline within 2000 blocks of the mouth), StemTooShort (the stem ends before the apex distance), NoArmFits (every arm failed: ArmNoSea = did not reach water within its run, ArmCrowded = too close to the stem or another arm, ArmTooHigh = above DeltaMaxRise, ArmCrossesRiver = would cross or crowd another river or a tributary; counted per arm tried), Outside (too close to the Rivers region edge), Kept."));
@@ -1050,7 +1050,7 @@ namespace RiverFeatures.Rivers
                 if (cfg.FansEnabled && !fansOff && model != null && !double.IsNaN(origin.X))
                     AddFans(__instance, nodes, net, h, dry, firstAdded, model, origin, riversMax, Inside);
 
-                // 1.1: rapids (RapidsEnabled, off by default): no nodes are added; a shallow stony band on steep-banked nodes,
+                // 1.1: rapids (RapidsEnabled, on by default since 1.1.0-dev.22): no nodes are added; a shallow stony band on steep-banked nodes,
                 // clear of every feature above (braids included).
                 if (cfg.RapidsEnabled && !rapidsOff && model != null && !double.IsNaN(origin.X))
                     AddRapids(nodes, net, h, dry, firstAdded, model, origin, loaded);

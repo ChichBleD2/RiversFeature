@@ -40,13 +40,15 @@ namespace RiverFeatures.Tests
         }
 
         [Fact]
-        public void Draft_PausedAndExperimentalTogglesStayOffByDefault()
+        public void Draft_PausedTogglesStayOff_BraidsAndRapidsOnByDefault()
         {
             var d = Fresh();
             Assert.Equal(false, d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.FansEnabled)).Value);
-            Assert.Equal(false, d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.BraidsEnabled)).Value);
+            Assert.Equal(true, d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.BraidsEnabled)).Value);   // 1.1.0-dev.22
+            Assert.Equal(true, d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.RapidsEnabled)).Value);
             d.ToDefaults();
             Assert.Equal(false, d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.FansEnabled)).Value);
+            Assert.Equal(true, d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.BraidsEnabled)).Value);
             Assert.False(d.HasChanges);
         }
 
@@ -151,7 +153,7 @@ namespace RiverFeatures.Tests
         [Fact]
         public void DeltaSplit_DefaultsMatchTheOldTwoKeySplit()
         {
-            var c = new HierarchyConfig();
+            var c = new HierarchyConfig { BraidsEnabled = false };   // 1.1.0-dev.22: braids are on by default; without them the old split holds
             var (s, h, k) = c.DeltaTypeShares();
             Assert.Equal(0.334, s, 3);
             Assert.Equal(0.333, h, 3);
@@ -159,6 +161,13 @@ namespace RiverFeatures.Tests
             var d = c.Delta();
             Assert.Equal(0.334, d.SmallShare, 3);
             Assert.Equal(0.333, d.ShallowShare, 3);
+        }
+
+        [Fact]
+        public void DeltaSplit_DefaultsWithBraidsOn_AreAQuarterEach()
+        {
+            var (s, h, k, b) = new HierarchyConfig().DeltaKindShares();   // 1.1.0-dev.22: BraidsEnabled is on by default
+            Assert.Equal(0.25, s, 2); Assert.Equal(0.25, h, 2); Assert.Equal(0.25, k, 2); Assert.Equal(0.25, b, 2);
         }
 
         [Fact]
@@ -213,9 +222,9 @@ namespace RiverFeatures.Tests
             Assert.NotNull(d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.DeltaCarvingShare)));
             Assert.Equal(SettingsDraft.DeltaGroup, d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.DeltaCarvingShare)).Group);
             Assert.NotNull(d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.RapidKeepClear)));
-            Assert.Equal("Delta type split with these weights: small 33%, shallow 33%, carving 33%.", d.DeltaSplitText());
+            Assert.Equal("Delta type split with these weights: small 25%, shallow 25%, carving 25%, braided 25%.", d.DeltaSplitText());
             d.Row(SettingsFile.Rivers, nameof(HierarchyConfig.DeltaSmallShare)).Value = 0.0;
-            Assert.Equal("Delta type split with these weights: small 0%, shallow 50%, carving 50%.", d.DeltaSplitText());
+            Assert.Equal("Delta type split with these weights: small 0%, shallow 33%, carving 33%, braided 33%.", d.DeltaSplitText());
         }
     }
 }
