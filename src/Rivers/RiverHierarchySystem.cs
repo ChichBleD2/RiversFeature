@@ -58,6 +58,7 @@ namespace RiverFeatures.Rivers
             };
         }
         static GameTerrain terrain;
+        static int bindAttempts;
         static int terrainLogged;
         /// <summary>The RiverRegion whose GenerateZones is running on this thread (AssignRiverSizes is called inside it).</summary>
         [ThreadStatic] static object currentRegion;
@@ -110,6 +111,17 @@ namespace RiverFeatures.Rivers
             cfg ??= new HierarchyConfig();
             if (cfg.Migrate()) api.Logger.Notification("[RiverFeatures] {0}", "config upgraded to version " + HierarchyConfig.CurrentVersion + " (new keys added with their defaults; see the README key table).");
             cfg.Sanitize();
+            // 1.1.0-dev.19: Watersheds replaces the game's map layers and terrain pass and drives Rivers from its own terrain pass.
+            try
+            {
+                if (api.ModLoader.IsModEnabled("watersheds"))
+                {
+                    bool rext = api.ModLoader.IsModEnabled("riversextended");
+                    if (rext) api.Logger.Warning("[RiverFeatures] {0}", WorldMaps.SetupNote(true));
+                    else api.Logger.Notification("[RiverFeatures] {0}", WorldMaps.SetupNote(false));
+                }
+            }
+            catch (Exception) { }
             // Rivers Extended (if installed) reshapes river mouths itself (EstuaryExtension) and smooths shores and valley falloff;
             // its zone, sampling and carving patches work alongside this mod, but two systems shaping the same mouth would fight.
             try
@@ -181,7 +193,7 @@ namespace RiverFeatures.Rivers
                 foreach (var line in cfg.ApplyWorldSettings(k => api.World.Config?.GetString(k, null)))
                     api.Logger.Notification("[RiverFeatures] {0}", "world setting " + line + " (overrides the mod config for this world).");
                 // GenMaps, landforms and Rivers' valley noise are set up in InitWorldGen; bind on first use (BindTerrain).
-                terrain = null; terrainLogged = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RapidZones.Clear(); FanZones.Clear(); CharacterZones.Clear(); RiverIndex.Clear(); ResetWorld();
+                terrain = null; terrainLogged = 0; bindAttempts = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RapidZones.Clear(); FanZones.Clear(); CharacterZones.Clear(); RiverIndex.Clear(); ResetWorld();
                 // Rivers' oceanThreshold is in BLOCKS of submerged land (RiverConfig.cs comment), compared in SetZoneOceanicity
                 // against oceanMapValue x (MapSizeY / 256, integer division) x 0.33333 (read from IL). Convert it to ocean-map units
                 // (0..255), which OceanAt returns: 30 blocks = map value 90 on a 256- or 320-high world.
@@ -211,7 +223,7 @@ namespace RiverFeatures.Rivers
                     + statDeltaBraidChannels + " side channels)" + (braidsOff ? "; switched off after an error (see above)" : "")
                     + "; rivers without a terrain estimate " + statBraidNoTerrain + "; river slots by outcome: " + braidStats + "; delta slots by outcome: " + deltaBraidStats + "."));
             // 1.1.0-dev.16: why river mouths got no delta, so a low delta count can be traced to one check.
-            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.18 river mouths by delta outcome: "
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.19 river mouths by delta outcome: "
                 + string.Join(", ", Enum.GetValues(typeof(DeltaOutcome)).Cast<DeltaOutcome>().Select(o => o + " " + Interlocked.Read(ref statDeltaOutcome[(int)o])))
                 + "; mouths without an ocean map " + statDeltaNoOcean + " (no terrain/ocean map bound: no deltas at all)"
                 + ". Per mouth: TooNarrow (below DeltaMinRiverSize), Chance (DeltaChance x (0.5 + width share) missed), NoCoast (no shoreline within 2000 blocks of the mouth), StemTooShort (the stem ends before the apex distance), NoArmFits (every arm failed: ArmNoSea = did not reach water within its run, ArmCrowded = too close to the stem or another arm, ArmTooHigh = above DeltaMaxRise; counted per arm tried), Outside (too close to the Rivers region edge), Kept."));
@@ -477,6 +489,12 @@ namespace RiverFeatures.Rivers
             if (t != null) return t.Ok ? t : null;
             var asm = AppDomain.CurrentDomain.GetAssemblies().FirstOrDefault(a => a.GetName().Name == "Rivers");
             t = GameTerrain.Bind(sapi, asm, rv.CfgLoaded.GetValue(null));
+            // 1.1.0-dev.19: a map layer that is not there yet (a mod building its maps late, or Watersheds sharing its ocean
+            // layer after River Features first looked) is tried again on the next Rivers regions instead of switching the
+            // terrain checks or deltas off for the whole session. The bind is kept, and logged, once it is complete or out of tries.
+            int attempt = Interlocked.Increment(ref bindAttempts);
+            bool incomplete = !t.Ok || !t.HasOcean;
+            if (incomplete && WorldMaps.RetryBind(false, !t.Ok ? t.MapsMissing : true, attempt)) return t.Ok ? t : null;
             terrain = t;
             if (Interlocked.Exchange(ref terrainLogged, 1) == 0)
             {
@@ -486,6 +504,8 @@ namespace RiverFeatures.Rivers
                     try { pv = sapi.ModLoader.IsModEnabled("plainsandvalleys"); } catch (Exception) { }
                     sapi.Logger.Notification("[RiverFeatures] {0}", "terrain estimate bound (landform map + Rivers valley, " + t.LandformCount + " landforms"
                         + (pv ? ", including Plains and Valleys'" : "") + "): oxbows need relief <= " + cfg.OxbowMaxRelief + " blocks, headwaters <= " + cfg.HeadwaterMaxRise + " blocks above the water.");
+                    sapi.Logger.Notification("[RiverFeatures] {0}", "world maps: " + WorldMaps.Describe(t.Maps) + " (after " + attempt + " bind attempt(s))"
+                        + (t.HasOcean ? "." : "; no ocean layer found, so no deltas this session."));
                     if (t.UnreadableLandforms.Length > 0)
                         sapi.Logger.Warning("[RiverFeatures] {0}", "landform(s) with an unreadable terrain curve (terrainYKeyPositions / terrainYKeyThresholds missing or of different length): "
                             + string.Join(", ", t.UnreadableLandforms) + ". Deltas, oxbows and traces are not placed where they dominate.");

@@ -2,8 +2,25 @@
 
 ## 1.1.0 (unreleased)
 
-Version 1.1.0-dev.18 reworks the Braided delta geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version stays 14. See
+Version 1.1.0-dev.19 fixes the Watersheds map lookup; 1.1.0-dev.18 reworked the Braided delta geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version stays 14. See
 `docs/DELTA_AUDIT.md`.
+
+### Fixed (1.1.0-dev.19: Watersheds)
+
+- With Watersheds, River Features bound no terrain estimate and so made no deltas. Watersheds skips the game's map setup
+  (`GenMaps.StartServerSide`) and keeps the landform, ocean and climate layers in its own `WatershedsGenMaps`, which
+  River Features did not read. Each layer is now taken from the game's `GenMaps` when it is set there, otherwise from
+  Watersheds' maps (`WorldMaps`). Watersheds builds them with the game's own builders, so their values mean the same.
+  The ocean layer Watersheds copies into the game's maps for Rivers is preferred, so deltas use the same coast as Rivers.
+- A map layer that is missing when River Features first looks (for example Watersheds sharing its ocean layer late) is
+  tried again on the next Rivers regions, up to 8 times, instead of switching the terrain checks and deltas off for the
+  whole session.
+
+### Added (1.1.0-dev.19)
+
+- A startup log line when Watersheds is enabled, and a `world maps` line naming where each layer came from. It is a
+  warning when Watersheds and Rivers Extended are enabled together, because they do not work together.
+
 ### Changed (1.1.0-dev.18: Braided delta geometry)
 
 - Braided deltas plan 4 to 8 arms instead of 2 to 6, at about half the earlier width, with a 35% wider spread. Each arm
