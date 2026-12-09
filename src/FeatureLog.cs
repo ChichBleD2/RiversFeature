@@ -77,6 +77,19 @@ namespace RiverFeatures
         }
 
         const string KindsHelp = "river [all] [minBlocks] [maxBlocks] (by main-stem length, rivers within 24000 blocks of you; no numbers = the longest; all = the whole session), lake (source lakes; plain lakes are deferred in 1.0.0), lake-source (-oval, -finger, -winding, -lobed, -teardrop), delta (shape: small, carving, shallow; look: sandy, marshy, overgrown, dry, intermittent, rocky; e.g. delta-marshy, delta-shallow-dry), oxbow, oxbow-dry, dry-river, trace (-channel, -backwater, -pocket), swamp, braid, rapids, fan, river-sandy, river-mixed and river-rocky (1.1, experimental, only when enabled); '/rffind kinds' lists what was logged";
+        /// <summary>
+        /// 1.1.0-dev.12: the /rffind reply when nothing of <paramref name="kind"/> was logged. For braids it says why when they
+        /// are off: BraidsEnabled is false by default, so no braid is ever made or logged until it is switched on. Pure.
+        /// </summary>
+        public static string NoHits(string kind, bool braidsEnabled)
+        {
+            string s = "No '" + kind + "' logged this session (kinds: " + KindsHelp + "). Explore or restart to log new regions.";
+            if (kind != null && kind.StartsWith("braid", StringComparison.OrdinalIgnoreCase))
+                s += braidsEnabled
+                    ? " Braids are on (BraidsEnabled): they form only on flat delta reaches (BraidDeltaChance, BraidDeltaMaxSlope) in newly generated regions; the server log's '1.1 delta braids' line at shutdown lists why reaches were left out."
+                    : " Braids are OFF: set BraidsEnabled to true in ModConfig/riverfeatures-rivers.json (or the Config lib page), restart and explore new regions.";
+            return s;
+        }
 
         public static void Register(ICoreServerAPI api)
         {
@@ -108,7 +121,7 @@ namespace RiverFeatures
                             .Select(e => (e, d: Math.Sqrt((double)(e.X - at.X) * (e.X - at.X) + (double)(e.Z - at.Z) * (e.Z - at.Z))))
                             .OrderBy(t => t.d).Take(8).ToList();
                         int total = entries.Count(e => Matches(e.Kind, kind));
-                        if (hits.Count == 0) return TextCommandResult.Success("No '" + kind + "' logged this session (kinds: " + KindsHelp + "). Explore or restart to log new regions.");
+                        if (hits.Count == 0) return TextCommandResult.Success(NoHits(kind, Rivers.RiverHierarchySystem.BraidsConfigured));
                         int ox = api.WorldManager.MapSizeX / 2, oz = api.WorldManager.MapSizeZ / 2; // the HUD shows positions relative to the map centre
                         var sb = new StringBuilder().Append(total).Append(" '").Append(kind).Append("' this session; nearest (absolute X,Z, then map X,Z as the HUD shows):\n");
                         foreach (var (e, d) in hits)

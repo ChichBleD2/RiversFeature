@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Linq.Expressions;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -44,6 +45,97 @@ namespace RiverFeatures.Rivers
             public RapidCorridor Corridor; public double CorridorFrom, BankPerBlock;
             /// <summary>1.1 rapids: the carved centre line (Rivers-local); when set, along and across come from it (band and groove alike).</summary>
             public RapidPath Path;
+            /// <summary>1.1.0-dev.12: delta depth clamps this node is near (a target max depth inside each delta's footprint).</summary>
+            public List<DepthClamp> Clamps;
+        }
+
+        /// <summary>
+        /// 1.1.0-dev.12: a delta's depth clamp. Rivers combines the banks of overlapping nodes as max(own, incoming), so a
+        /// column is as deep as its deepest node: where a tributary, a trace pocket or the full-width stem crossed a delta
+        /// whose arms are capped shallow, that node carved a pit into the delta plain. Every node near a delta gets this clamp:
+        /// inside the footprint (capsules around the arms and the stem from the apex to the mouth, radius = width + Pad) its
+        /// own bank is held to <see cref="Bank"/> (the deepest the delta's own channels go), eased off over Ramp blocks outside.
+        /// A target depth, not an extra cut: it never deepens anything. Rivers-local coordinates.
+        /// </summary>
+        public sealed class DepthClamp
+        {
+            public const double Pad = 8, DefaultRamp = 48;
+            readonly List<(Vector2d a, Vector2d b, double r)> segs = new List<(Vector2d, Vector2d, double)>();
+            double minX = double.PositiveInfinity, minZ = double.PositiveInfinity, maxX = double.NegativeInfinity, maxZ = double.NegativeInfinity;
+            /// <summary>Clamp bank factor; NaN = the full bank of MaxSize (Rivers' own formula, read from the generator).</summary>
+            public double Bank = double.NaN;
+            public float MaxSize;
+            public double Ramp = DefaultRamp;
+
+            public int Count => segs.Count;
+
+            public void Add(double ax, double az, double bx, double bz, double halfWidth)
+            {
+                double r = Math.Max(0, halfWidth) + Pad;
+                segs.Add((new Vector2d(ax, az), new Vector2d(bx, bz), r));
+                minX = Math.Min(minX, Math.Min(ax, bx) - r); maxX = Math.Max(maxX, Math.Max(ax, bx) + r);
+                minZ = Math.Min(minZ, Math.Min(az, bz) - r); maxZ = Math.Max(maxZ, Math.Max(az, bz) + r);
+            }
+
+            /// <summary>Whether the segment a..b (half-width w) comes within the footprint plus its ramp (bounding boxes).</summary>
+            public bool Near(double ax, double az, double bx, double bz, double w)
+            {
+                double m = Ramp + w;
+                return Math.Max(ax, bx) + m >= minX && Math.Min(ax, bx) - m <= maxX && Math.Max(az, bz) + m >= minZ && Math.Min(az, bz) - m <= maxZ;
+            }
+
+            /// <summary>Distance (blocks) from p to the footprint's edge: 0 or less inside. Pure.</summary>
+            public double Outside(double x, double z)
+            {
+                if (x < minX - Ramp || x > maxX + Ramp || z < minZ - Ramp || z > maxZ + Ramp) return double.PositiveInfinity;
+                double best = double.PositiveInfinity;
+                foreach (var (a, b, r) in segs)
+                {
+                    double abx = b.X - a.X, abz = b.Y - a.Y, l2 = abx * abx + abz * abz;
+                    double t = l2 < 1e-9 ? 0 : Math.Clamp(((x - a.X) * abx + (z - a.Y) * abz) / l2, 0, 1);
+                    double dx = x - (a.X + abx * t), dz = z - (a.Y + abz * t);
+                    best = Math.Min(best, Math.Sqrt(dx * dx + dz * dz) - r);
+                }
+                return best;
+            }
+
+            /// <summary>The bank cap at (x, z) from this clamp: +infinity where it does not reach.</summary>
+            public double CapAt(double x, double z, double rDepth, double bDepth)
+            {
+                double bank = !double.IsNaN(Bank) ? Bank : Math.Max(Math.Sqrt(Math.Max(0, MaxSize)) * rDepth, bDepth);
+                return bank > 0 ? ClampCap(bank, Outside(x, z), Ramp) : double.PositiveInfinity;
+            }
+        }
+
+        /// <summary>
+        /// 1.1.0-dev.12: a depth clamp's cap at <paramref name="outside"/> blocks past the footprint: <paramref name="bank"/>
+        /// inside, rising smoothly (bank / (1 - smoothstep)) to no cap at <paramref name="ramp"/> blocks out. Pure.
+        /// </summary>
+        public static double ClampCap(double bank, double outside, double ramp)
+        {
+            if (outside <= 0) return bank;
+            if (!(ramp > 0) || outside >= ramp) return double.PositiveInfinity;
+            double t = outside / ramp, s = t * t * (3 - 2 * t);
+            return s >= 1 ? double.PositiveInfinity : bank / (1 - s);
+        }
+
+        /// <summary>
+        /// 1.1.0-dev.12: adds <paramref name="clamp"/> to the node: to its own Info (beside any clamp already there), or to
+        /// a new Info that caps nothing else (Cap = +infinity) when the node has none.
+        /// </summary>
+        public static void AddClamp(object node, DepthClamp clamp)
+        {
+            if (node == null || clamp == null) return;
+            if (nodes.TryGetValue(node, out var info))
+            {
+                // Infos are shared by a chain's nodes: the list is replaced, never changed in place (other threads may read it).
+                var list = info.Clamps == null ? new List<DepthClamp>() : new List<DepthClamp>(info.Clamps);
+                if (list.Contains(clamp)) return;
+                list.Add(clamp);
+                info.Clamps = list;
+                return;
+            }
+            Register(node, new Info { Cap = double.PositiveInfinity, Clamps = new List<DepthClamp> { clamp } });
         }
 
         /// <summary>Whether a node already has a depth cap registered (dry, delta, mouth fade, braid, rapid).</summary>
@@ -168,6 +260,13 @@ namespace RiverFeatures.Rivers
                 ReadDepths(generator);
                 cap += GrooveAt(after, sz, riverDepth, baseDepth, gb);
             }
+            var clamps = info.Clamps;
+            if (clamps != null && point is Vector2d cp)
+            {
+                ReadDepths(generator);
+                foreach (var dc in clamps) cap = Math.Min(cap, dc.CapAt(cp.X, cp.Y, riverDepth, baseDepth));
+            }
+            if (cap >= after) return;
             Acc<T>.SetBank(ref result, Math.Max(before, Math.Min(after, cap)));
         }
 

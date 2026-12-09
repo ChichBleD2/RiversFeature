@@ -2,6 +2,28 @@
 
 ## 1.1.0 (unreleased)
 
+Version 1.1.0-dev.12 fixes delta terrain: pits inside deltas, arms cutting across the delta, and small and shallow deltas
+that were almost never kept. It also explains in the log and in `/rffind` why no braids were found. The file format
+version stays 12.
+
+### Fixed
+- Deep pits inside deltas. Rivers carves a column as deep as the deepest node over it, so a tributary, a trace pocket or
+  the full-width stem crossing a shallow delta dug a pit into the plain. Every node near a delta now gets a depth clamp:
+  inside the delta's footprint (its arms and the stem from the apex to the mouth, plus 8 blocks) no node carves deeper
+  than the delta's own deepest channel (shallow deltas: the plain plus the deepest groove; other deltas: the river's own
+  full depth at the mouth). The clamp eases off over 48 blocks outside and never deepens anything.
+- Delta arms cutting across the delta. A meandering arm is now kept only if every piece heads within 40 degrees of the
+  arm's own course and within 70 degrees of the way to the sea; otherwise the gentler curve or the straight arm is used.
+- Small and shallow deltas were almost never kept on wide river mouths (in testing every kept delta was a carving one,
+  0/49/0). When no arm fits at the rolled width, the arms are tried again at 0.75, 0.55 and 0.4 of it (never below
+  `TributaryMinSize`), which needs smaller angles; the delta is only dropped when none fits.
+
+### Changed
+- The shutdown log now always has a delta braid line. With `BraidsEnabled` false (the default) it says that braids are
+  off and how to turn them on. This is why no braid was found: none is made or logged while braids are off.
+- `/rffind braid` with no hits says whether braids are off or on, and what to check.
+- New shutdown log line: deltas by type rolled and kept (small, carving, shallow), deltas kept only with narrower arms,
+  nodes given a delta depth clamp, and arm meanders straightened because they headed across the delta.
 Version 1.1.0-dev.11 un-pauses braids and moves them into deltas. Version 1.1.0-dev.10 was a test build that combined the
 delta arms rework and the sandy and rocky river character (both first built as 1.1.0-dev.9 on separate branches). The file
 format version stays 12.

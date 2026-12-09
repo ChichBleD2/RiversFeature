@@ -1,4 +1,4 @@
-# River Features 1.1.0-dev.11: configuration reference
+# River Features 1.1.0-dev.12: configuration reference
 
 Every key of both config files, with defaults and ranges, plus the `/riverfeatures` commands. The game also writes
 `ModConfig/riverfeatures-settings.txt` at every server start: the same keys with their current values.

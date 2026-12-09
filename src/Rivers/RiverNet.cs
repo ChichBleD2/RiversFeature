@@ -295,8 +295,7 @@ namespace RiverFeatures.Rivers
             var path = new List<P2> { m.Start };
             for (int i = mouth, k = 0; i >= 0 && k < 12; i = h.MainChild[i], k++) path.Add(nodes[i].End);
             // Delta type: small (short channels from an apex just inland), carving (the full delta) or shallow (long, wide, slow).
-            double kr = rnd(4);
-            var kind = kr < o.SmallShare ? DeltaKind.Small : kr < o.SmallShare + o.ShallowShare ? DeltaKind.Shallow : DeltaKind.Carving;
+            var kind = RollKind(o, rnd(4));
             double lenMul = kind == DeltaKind.Small ? 0.4 : kind == DeltaKind.Shallow ? 1.3 : 1.0;
             double apexDist = (o.MinLength + rnd(3) * (o.MaxLength - o.MinLength)) * lenMul * scale;
             P2? coast = null, apex = null;
@@ -347,47 +346,67 @@ namespace RiverFeatures.Rivers
             // from one point, so they only ever move apart: none can meet another again. An arm that would come too close to
             // the stem's real (bending) course, leave more than MaxArmDegrees from the sea direction, or not reach the sea is
             // dropped, never squeezed in.
-            stemSize = DeltaStemSize(m.StartSize, size, k2 + 1, o.MinBranchSize);
             double armGap = double.IsNaN(o.ArmGap) ? 16 : Math.Max(0, o.ArmGap);
             double clearAt = ArmClearance(apexDist);
-            double stemAng = Math.Max(MinStemDegrees, SeparationDegrees(size + stemSize + armGap, clearAt));
-            double armSep = Math.Max(MinBranchSeparation, SeparationDegrees(2.0 * size + armGap, clearAt));
-            int nPlus = flip ? k2 / 2 : (k2 + 1) / 2;
-            var sideAngles = new[] { SideAngles(nPlus, stemAng, armSep, spread, b => rnd(10 + 2 * b)), SideAngles(k2 - nPlus, stemAng, armSep, spread, b => rnd(11 + 2 * b)) };
             var stemLine = new List<P2>(path);
             // The apex lies on an 8-block step at or past apexDist: the run to the sea is measured from where it really is.
             double reachBase = Math.Max(apexDist, (apex.Value - coast.Value).Length);
-            int most = Math.Max(sideAngles[0].Count, sideAngles[1].Count);
-            for (int ring = 0; ring < most; ring++)
+            int nPlus = flip ? k2 / 2 : (k2 + 1) / 2;
+            // 1.1.0-dev.12: on wide mouths the arm angles that keep ArmGap of land (small deltas: short apex distance) or the
+            // long runs of shallow deltas failed for every arm, so whole deltas were dropped: in testing every kept delta was a
+            // carving one (0/49/0 small/carving/shallow). When no arm fits, the arms are tried again narrower (0.75, 0.55, then 0.4
+            // x, never below MinBranchSize), which needs smaller angles; only if none fits then is the delta left out.
+            foreach (double armMul in ArmWidthSteps)
             {
-                for (int si = 0; si < 2; si++)
+                float armSize = Math.Max(o.MinBranchSize, size * (float)armMul);
+                if (armMul < 1 && armSize >= size) break;   // already at the least width: no narrower try left
+                list.Clear();
+                stemSize = DeltaStemSize(m.StartSize, armSize, k2 + 1, o.MinBranchSize);
+                double stemAng = Math.Max(MinStemDegrees, SeparationDegrees(armSize + stemSize + armGap, clearAt));
+                double armSep = Math.Max(MinBranchSeparation, SeparationDegrees(2.0 * armSize + armGap, clearAt));
+                var sideAngles = new[] { SideAngles(nPlus, stemAng, armSep, spread, b => rnd(10 + 2 * b)), SideAngles(k2 - nPlus, stemAng, armSep, spread, b => rnd(11 + 2 * b)) };
+                int most = Math.Max(sideAngles[0].Count, sideAngles[1].Count);
+                for (int ring = 0; ring < most; ring++)
                 {
-                    // Inner arms first, alternating sides, the first arm on the + side unless flipped (as before).
-                    int sideIdx = flip ? 1 - si : si;
-                    if (ring >= sideAngles[sideIdx].Count) continue;
-                    double ang = sideAngles[sideIdx][ring];
-                    double sa = sideIdx == 0 ? ang : -ang;
-                    var dir = seaDir.Rotated(sa);
-                    // Flight test 16 (-17511,30106): the sea must come within 1.4 x the straight distance at that angle (at
-                    // most 2 x the apex distance); a channel along the coast is dropped.
-                    double maxRun = Math.Min(2.0, 1.4 / Math.Max(0.4, Math.Cos(ang * Math.PI / 180))) * reachBase;
-                    var pts = new List<P2> { apex.Value };
-                    P2 end = apex.Value; bool reached = false;
-                    for (double t = Step; t <= maxRun; t += Step)
+                    for (int si = 0; si < 2; si++)
                     {
-                        end = apex.Value + dir * t;
-                        pts.Add(end);
-                        if (ocean(end) >= threshold) { reached = true; end = apex.Value + dir * (t + overshoot); pts.Add(end); break; }
+                        // Inner arms first, alternating sides, the first arm on the + side unless flipped (as before).
+                        int sideIdx = flip ? 1 - si : si;
+                        if (ring >= sideAngles[sideIdx].Count) continue;
+                        double ang = sideAngles[sideIdx][ring];
+                        double sa = sideIdx == 0 ? ang : -ang;
+                        var dir = seaDir.Rotated(sa);
+                        // Flight test 16 (-17511,30106): the sea must come within 1.4 x the straight distance at that angle (at
+                        // most 2 x the apex distance); a channel along the coast is dropped.
+                        double maxRun = Math.Min(2.0, 1.4 / Math.Max(0.4, Math.Cos(ang * Math.PI / 180))) * reachBase;
+                        var pts = new List<P2> { apex.Value };
+                        P2 end = apex.Value; bool reached = false;
+                        for (double t = Step; t <= maxRun; t += Step)
+                        {
+                            end = apex.Value + dir * t;
+                            pts.Add(end);
+                            if (ocean(end) >= threshold) { reached = true; end = apex.Value + dir * (t + overshoot); pts.Add(end); break; }
+                        }
+                        if (!reached) continue;
+                        if (!PathClear(pts, armSize, stemLine, stemSize, apex.Value, armGap, Math.Sin(ang * Math.PI / 180))) continue;
+                        if (tooHigh != null && tooHigh(pts)) continue;
+                        list.Add(new Channel(end, apex.Value, armSize, kind, speed));
                     }
-                    if (!reached) continue;
-                    if (!PathClear(pts, size, stemLine, stemSize, apex.Value, armGap, Math.Sin(ang * Math.PI / 180))) continue;
-                    if (tooHigh != null && tooHigh(pts)) continue;
-                    list.Add(new Channel(end, apex.Value, size, kind, speed));
                 }
+                if (list.Count > 0) { if (armMul < 1) System.Threading.Interlocked.Increment(ref NarrowArmDeltas); break; }
             }
             if (list.Count == 0) stemSize = m.StartSize;
             return list;
         }
+
+        /// <summary>The delta type for the roll <paramref name="u"/> (0..1): SmallShare small, then ShallowShare shallow, else carving. Pure.</summary>
+        public static DeltaKind RollKind(DeltaOptions o, double u) => u < o.SmallShare ? DeltaKind.Small : u < o.SmallShare + o.ShallowShare ? DeltaKind.Shallow : DeltaKind.Carving;
+
+        /// <summary>1.1.0-dev.12: arm widths tried in turn (x the rolled width) until at least one arm fits.</summary>
+        public static readonly double[] ArmWidthSteps = { 1.0, 0.75, 0.55, 0.4 };
+
+        /// <summary>Diagnostics (this session): deltas whose arms fitted only narrower, and arm meanders straightened because a piece headed across the delta.</summary>
+        public static long NarrowArmDeltas, TransverseRejected;
 
         /// <summary>1.1 delta arms: least angle (degrees) between an arm and the main stem's course to the sea.</summary>
         public const double MinStemDegrees = 20;
@@ -520,6 +539,9 @@ namespace RiverFeatures.Rivers
                     var cand = Meander(c.End, c.Start, rnd, cap);
                     if (cand.Count <= 2) break;
                     if (tooHigh != null && tooHigh(cand)) continue;
+                    // 1.1.0-dev.12: a curve with a piece that turns across the delta (more than MaxPieceTurnDegrees off the arm's own
+                    // course or MaxPieceSeaDegrees off the way to the sea) is not taken: arms always run on toward the water.
+                    if (!HeadsSeaward(cand, Dir(c), stemDir)) { System.Threading.Interlocked.Increment(ref TransverseRejected); continue; }
                     bool ok = PathClear(cand, c.Size, stemLine, stemSize, apex, gap, Sin(Dir(c), stemDir));
                     for (int j = 0; ok && j < channels.Count; j++)
                     {
@@ -533,6 +555,31 @@ namespace RiverFeatures.Rivers
                 result.Add(chosen ?? straight);
             }
             return result;
+        }
+
+        /// <summary>1.1.0-dev.12: most a delta arm's piece may turn off the arm's straight course (degrees).</summary>
+        public const double MaxPieceTurnDegrees = 40;
+        /// <summary>1.1.0-dev.12: most a delta arm's piece may head off the sea direction (degrees): no piece runs across the delta.</summary>
+        public const double MaxPieceSeaDegrees = 70;
+
+        /// <summary>
+        /// 1.1.0-dev.12: true when every piece of <paramref name="path"/> (fork to sea) heads within MaxPieceTurnDegrees of
+        /// <paramref name="course"/> (the arm's straight direction) and within MaxPieceSeaDegrees of <paramref name="seaDir"/>,
+        /// so the arm only ever moves on toward the water. Pure.
+        /// </summary>
+        public static bool HeadsSeaward(IReadOnlyList<P2> path, P2 course, P2 seaDir)
+        {
+            var cu = course.Normalized(); var su = seaDir.Normalized();
+            double cosTurn = Math.Cos(MaxPieceTurnDegrees * Math.PI / 180), cosSea = Math.Cos(MaxPieceSeaDegrees * Math.PI / 180);
+            for (int k = 0; k + 1 < path.Count; k++)
+            {
+                var d = path[k + 1] - path[k];
+                if (d.Length < 1e-6) continue;
+                var du = d.Normalized();
+                if (cu.X * du.X + cu.Z * du.Z < cosTurn) return false;
+                if (su.Length > 0.5 && su.X * du.X + su.Z * du.Z < cosSea) return false;
+            }
+            return true;
         }
 
         /// <summary>
