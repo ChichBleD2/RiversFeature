@@ -138,8 +138,10 @@ low delta count can be traced to one check.
 - **Conquest Landform Overhaul (CLO)** works with it: its landforms go through the same terrain checks. With Config lib
   installed, Conquest's own lake settings in `landformoverhaul.yaml` are not applied (a Conquest/Config lib issue: setting
   names with spaces do not parse), so its built-in defaults are used. Details: [docs/CONQUEST_COMPAT.md](docs/CONQUEST_COMPAT.md).
-- **Terra Pretty and other full terrain replacers** have not been tested. They are likely to clash, because River
-  Features relies on Rivers' terrain carving.
+- **Terra Pretty** works with it (tested in game).
+- **Other terrain and worldgen mods:** River Features changes Rivers' river network, so in general it works with any
+  terrain or worldgen mod that works with the base Rivers mod. Mods not named here have not been tested yet; reports are
+  welcome.
 
 ## Known limitations
 
