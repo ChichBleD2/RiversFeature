@@ -41,7 +41,7 @@ namespace RiverFeatures
     public sealed class SettingsDraft
     {
         /// <summary>Keys that are listed in the files but have no effect, or must not be edited: not shown on the page.</summary>
-        public static readonly HashSet<string> HiddenRivers = new HashSet<string> { nameof(HierarchyConfig.ConfigVersion), "LagoonsEnabled" };
+        public static readonly HashSet<string> HiddenRivers = new HashSet<string> { nameof(HierarchyConfig.ConfigVersion) };
         public static readonly HashSet<string> HiddenLakes = new HashSet<string> { nameof(TerrainWatersConfig.RiverSpawnChance), nameof(TerrainWatersConfig.RiverLakeChance) };
 
         readonly HierarchyConfig riversBase;

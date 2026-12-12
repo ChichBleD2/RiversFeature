@@ -393,13 +393,13 @@ namespace RiverFeatures
                 if (Rivers.RiverHierarchySystem.BraidSurfaceOn) BraidSurface.Apply(ctx);
                 // Stage 2: delta bank character (material, plants) before swamps, which then skip those columns.
                 if (Rivers.RiverHierarchySystem.DeltaSurfaceOn) DeltaSurface.Apply(ctx);
-                // 1.1: cobbles and boulders at rapids (RapidsEnabled only).
+                // 1.1: cracked rock and boulders at rapids (RapidsEnabled only).
                 if (Rivers.RiverHierarchySystem.RapidSurfaceOn) RapidSurface.Apply(ctx);
                 // 1.1: gravel and sand cones at alluvial fans (FansEnabled only), dry land only.
                 if (Rivers.RiverHierarchySystem.FanSurfaceOn) FanSurface.Apply(ctx);
                 // 1.1: sandy and rocky river character, bed and bank strip (RiverCharacterEnabled only), after every feature
                 // surface above (they keep their own look) and before swamps (which then skip these columns).
-                if (Rivers.RiverHierarchySystem.CharacterSurfaceOn) RiverCharacterSurface.Apply(ctx, Rivers.RiverHierarchySystem.CharacterBankWidth);
+                if (Rivers.RiverHierarchySystem.CharacterSurfaceOn) RiverCharacterSurface.Apply(ctx, Rivers.RiverHierarchySystem.CharacterBankWidth, Rivers.RiverHierarchySystem.CharacterBedCover);
                 int swampBefore = (int)ctx.Stats.SwampColumns;
                 SwampPass.Apply(ctx);
                 if (ctx.Stats.SwampColumns - swampBefore >= 64) FeatureLog.Add(ctx.BaseX + 16, ctx.BaseZ + 16, "swamp");

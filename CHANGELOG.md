@@ -1,8 +1,147 @@
 # Changelog
 
-## 1.1.0 (unreleased)
+## 1.2.0 (2026-12-12)
 
-Version 1.1.0-dev.22 turns braids and rapids on by default; 1.1.0-dev.21 consolidated all development lines; 1.1.0-dev.20 kept delta arms off other rivers; 1.1.0-dev.19 fixed the Watersheds map lookup; 1.1.0-dev.18 reworked the Braided delta geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version stays 14. See
+### Added
+
+- Braid length and link settings: `BraidMinLength`, `BraidLengthWidths`, `BraidLengthMultiplier` (braid length is a
+  plain multiplier, no random stretch), `BraidLinkChance` and `BraidLinksPerPair`.
+- Diagonal cross-links between neighbouring braid channels, and `DeltaLinksPerPair` for Braided deltas.
+- `RiverCharacterBedCover` (default 0.2): the share of the river bed covered with sand, gravel or cracked rock, in
+  organic patches; the rest keeps Rivers' own muddy gravel.
+- `/rfprobe` shows what river character did to each column and why, and lists the structures within 12 blocks.
+- `/rffind braids` and other plural or alternative spellings find braids, rapids and braided deltas.
+
+### Changed
+
+- Shorter braids by default, and looser braid defaults so braids are easier to find (`BraidRiverChance` 0.5,
+  `BraidFlatSlope` 0.05, `BraidMaxRise` 8, `BraidSinuosity` 1.1, `BraidBeltRatio` 2.5, `BraidSpacing` 96).
+- Braided delta arms are wider, so a big river no longer narrows into small arms at the delta.
+- No cobblestone in generated terrain (a player-made block): rocky river beds and rapids use cracked rock.
+- River character beds have noisy edges instead of straight lines along the river.
+- The Rivers mismatch warning names the installed Rivers version and says swamps and the terrain pass keep working.
+
+### Fixed
+
+- Rectangular swamps on very flat ground: the one-block ground drop now follows the edge noise.
+- River character left the bed of sea-level rivers (most rivers) unchanged.
+- Square patches of untouched river bed around structures.
+
+### Removed
+
+- The unused `LagoonsEnabled` flag (dropped from existing config files on load).
+
+### Development notes (1.2.0 was built as 1.1.0-dev.23 to 1.1.0-dev.35)
+
+### Changed (1.1.0-dev.35)
+
+- `RiverCharacterBedCover` defaults to 0.2 (was 0.45): sparser character patches on the river bed. Existing files keep
+  their value.
+
+### Changed (1.1.0-dev.34)
+
+- River character beds are patchy again: sand, gravel or cracked rock covers about `RiverCharacterBedCover` (new key,
+  default 0.2 since dev.35) of the bed in organic patches, and the rest keeps Rivers' own muddy gravel. Since dev.29 found the bed
+  of sea-level rivers, the whole bed had been covered.
+
+### Fixed (1.1.0-dev.34)
+
+- Square patches of untouched bed remained around structures the game lists in the river (1416,-5235). The bed now
+  ignores ordinary structures (only natural ground under water is swapped) and keeps clear of story structures only.
+  The bank strip still keeps off every structure footprint plus 1..4 blocks.
+- `/rfprobe` lists the structures within 12 blocks (code and footprint), so a keep-out can be traced to its structure.
+
+### Added (1.1.0-dev.33)
+
+- `/rfprobe` has a new last column, **river character**: for each probed column, what the river character pass did
+  there this session (bed or bank changed, or why it was skipped: structure footprint, another feature, next to a lake,
+  not natural ground, beyond the bed reach, outside the bank strip, and so on) and the reach's class (sandy, mixed or
+  rocky). `-` means no note: the chunk was generated in an earlier session or version, or is not beside a character river.
+
+### Fixed (1.1.0-dev.32)
+
+- River character left square patches of untouched bed across rivers (-319,-447; -526,-1857). The pass skipped every
+  column in a structure keep-out, the structure plus `RuinMargin` (12 blocks) on every side, and the game places many
+  small structures near rivers. Since it only swaps the top block of natural ground, the bed now keeps clear of the
+  structure's own footprint only, and the bank strip of the footprint plus a noisy 1..4 blocks.
+
+### Changed (1.1.0-dev.31)
+
+- River character beds no longer end in straight lines along the river. The bed material reached a fixed 4 blocks past
+  the river's width, so its border with Rivers' own bed ran parallel to the centre line. World noise now moves that
+  border between 2 and 10 blocks out, frayed by up to one block per column.
+
+### Changed (1.1.0-dev.30)
+
+- No more cobblestone in generated terrain: it is a player-made block in Vintage Story. Rocky river beds (river
+  character) now get patches of cracked rock (`crackedrock-{rock}`) in the gravel, and rapids get cracked rock bars and
+  boulders, all of the local rock.
+
+### Fixed (1.1.0-dev.29)
+
+- River character left the bed of most rivers unchanged. Rivers places river water at sea level, and the river-water
+  scan leaves columns at or below sea level to the ocean rule, so the character pass never saw water over those beds
+  (and their bank strip had no water to measure from). It now reads sea-level water itself, so sandy and rocky reaches
+  get their sand or gravel bed and bank strip on sea-level rivers too.
+
+### Removed (1.1.0-dev.28)
+
+- An unused planned-feature flag that never had an effect. It is dropped from existing `riverfeatures-rivers.json` files
+  on load, and no longer appears on the Config lib page or in the settings sheet.
+
+### Fixed (1.1.0-dev.27)
+
+- Swamps on very flat ground had rectangular outlines (5199,3573). There the swamp lowers the ground by one block, and
+  only at full weight; full weight began exactly `FadeMargin` blocks from locked ground (structure keep-outs, river
+  bands, the coast), so the drop ran as a straight wall parallel to those shapes. The edge noise (`SwampEdgeNoise`) now
+  also moves where full weight starts (up to about half the fade distance in), so the drop line wanders. Hilly swamps
+  hid this because the ground itself varies there.
+
+### Changed (1.1.0-dev.26: Rivers updates)
+
+- Audit: River Features never checks the Rivers version. `modinfo.json` lists `rivers` 5.0.2 and `game` 1.22.7 as
+  minimum versions (the game's own rule), so a newer Rivers or game does not disable it. Only if a newer Rivers changes the
+  members River Features uses does the river network part stay off; the log line now names the installed Rivers version
+  and says that swamps and the rest of the terrain pass keep working.
+
+### Changed (1.1.0-dev.25: braid defaults loosened)
+
+- Braids at default settings were hard to find (in testing most river stretches failed the flat-room and bend checks).
+  New defaults: `BraidRiverChance` 0.35 to 0.5, `BraidFlatSlope` 0.03 to 0.05, `BraidMaxRise` 6 to 8, `BraidSpacing` 160
+  to 96, `BraidSinuosity` 1.15 to 1.1, `BraidBeltRatio` 3 to 2.5. Values already in a config file are kept.
+
+### Changed (1.1.0-dev.24: braid cross-links, wider Braided delta arms)
+
+- Braids get cross-links: diagonal channels across the bars between neighbouring channels of one braid (side channel to
+  side channel, or side channel to the river), running with the flow. New settings `BraidLinkChance` (0.5) and
+  `BraidLinksPerPair` (2); the shutdown log counts them.
+- Braided deltas: cross-link tries per pair of arms are now a setting, `DeltaLinksPerPair` (2, was fixed).
+- Braided delta arms (901,-5373: a wide river pinched into thin arms at the apex) are now as wide as an even share of
+  the river's flow: 2 x `DeltaWidthShare` x river / sqrt(arms + 1), varying 0.75 to 1 x (was a quarter of the river,
+  0.55 to 1 x). Together the arms are about as wide as the river that feeds them.
+
+### Fixed (1.1.0-dev.23)
+
+- `/rffind braids` (plural) found nothing, because braids are logged as `braid`. `braids`, `braided-channel(s)` and
+  `braid-channel(s)` now find braids, `rapid` finds rapids, and `braided-delta(s)` finds Braided deltas.
+
+### Changed (1.1.0-dev.23: shorter braids, length settings)
+
+- Braid length is now configurable: max(`BraidMinLength`, `BraidLengthWidths` x the river width) x `BraidLengthMultiplier`.
+  Defaults 64 blocks, 8 widths, multiplier 1. Before, it was fixed at max(120 blocks, 16 widths) with a random 1 to 1.6
+  stretch; the random stretch is gone. Delta braids keep at most 80 blocks and 10 widths. A braid whose side channels
+  cannot leave and rejoin at a low angle is still lengthened (up to twice, x1.8 each). Shorter braids fit more often.
+
+## 1.1.0 (2026-12-09)
+
+Released on ModDB. Braided channels and Braided deltas, rapids, river character (experimental), real shorelines for
+deltas (`DeltaShoreDepth`, `DeltaMaxSeaReach`), delta keep-clear from other rivers, Watersheds support, the in-game
+Config lib page, and many delta, braid and ConfigLib fixes. Built as 1.1.0-dev.1 to 1.1.0-dev.22; the notes below
+list each development build.
+
+Version 1.1.0-dev.22 turned braids and rapids on by default; 1.1.0-dev.21 consolidated all development lines; 1.1.0-dev.20
+kept delta arms off other rivers; 1.1.0-dev.19 fixed the Watersheds map lookup; 1.1.0-dev.18 reworked the Braided delta
+geometry; 1.1.0-dev.17 was a diagnostic build for the delta count. The file format version is 14. See
 `docs/DELTA_AUDIT.md`.
 
 ### Changed (1.1.0-dev.22: braids and rapids on by default)
@@ -231,8 +370,8 @@ format version stays 12.
 - Rapids on rivers cutting through steep ground (off by default: `RapidsEnabled`). Experimental: a short band where
   the bed rises to one block under the water, over gentle ramps, with scattered rocks in the water and loose boulders
   on the banks. The water surface stays at sea level (Rivers places all river water there). `/rffind rapids` finds them.
-- Config flags `BraidsEnabled`, `RapidsEnabled`, `FansEnabled` and `LagoonsEnabled` in `riverfeatures-rivers.json`
-  (default `false`). Lagoons are planned for 1.1 and have no effect yet. The file format version is now 11.
+- Config flags `BraidsEnabled`, `RapidsEnabled` and `FansEnabled` in `riverfeatures-rivers.json`
+  (default `false`). The file format version is now 11.
 - Alluvial fans where dry rivers and small tributary tips leave steep ground (off by default: `FansEnabled`).
   Experimental: at the slope break (measured on the landform away from Rivers' flattened valley), 2..4 short dry
   distributaries spread from the apex and a cone of gravel, then sand, with sparse loose rocks near the apex, covers the

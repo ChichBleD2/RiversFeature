@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace RiverFeatures.Rivers
 {
@@ -18,8 +19,8 @@ namespace RiverFeatures.Rivers
         public double SideFlowMin = 0.3, SideFlowMax = 0.6;
         /// <summary>Narrowest side channel (half-width); a split that would make one narrower drops a channel.</summary>
         public float MinSubSize = 2.5f;
-        /// <summary>Braid length: max(ReachMin, ReachWidths x the parent width) x 1..1.6.</summary>
-        public double ReachMin = 120, ReachWidths = 16;
+        /// <summary>Braid length: max(ReachMin, ReachWidths x the parent width) x ReachMultiplier (1.1.0-dev.23: no random stretch).</summary>
+        public double ReachMin = 120, ReachWidths = 16; public double ReachMultiplier = 1;
         /// <summary>Bar width (land between neighbouring channels) as a share of the parent width (2 x size).</summary>
         public double LateralMin = 0.35, LateralMax = 0.8;
         /// <summary>Least land between a side channel and its parent or another side channel: its half-width plus this.</summary>
@@ -49,6 +50,8 @@ namespace RiverFeatures.Rivers
         public double MaxTurnDegrees = 24;
         /// <summary>No piece may head further than this off its parent's local direction (no cuts across the delta or valley).</summary>
         public double HeadingDegrees = 50;
+        /// <summary>1.1.0-dev.24: cross-links between neighbouring channels of one braid: tries per pair, and the chance each is kept.</summary>
+        public int LinksPerPair = 2; public double LinkChance = 0;
     }
 
     /// <summary>Why reaches got no braid (shutdown log). Thread-safe counters.</summary>
@@ -76,7 +79,11 @@ namespace RiverFeatures.Rivers
     public sealed record BraidChannel(List<P2> Points, List<float> HalfWidths, double FlowShare, int Side);
 
     /// <summary>One braid: the parent's stretch it spans (downstream end first), the parent's half-width there, its side channels.</summary>
-    public sealed record BraidSet(List<P2> Reach, float ParentSize, List<BraidChannel> Channels, P2 Mid);
+    public sealed record BraidSet(List<P2> Reach, float ParentSize, List<BraidChannel> Channels, P2 Mid)
+    {
+        /// <summary>1.1.0-dev.24: cross-links between neighbouring channels (BraidNet.CrossLinks), carved as side channels.</summary>
+        public List<BraidChannel> Links { get; init; } = new List<BraidChannel>();
+    }
 
     /// <summary>
     /// Braided channels (1.1.0-dev.16), Layer A: where a channel crosses flat, low ground, it splits into side channels that
@@ -261,7 +268,7 @@ namespace RiverFeatures.Rivers
                 int sl = slot;
                 Func<int, double> r = salt => rnd(1000 * sl + salt);
                 float w0 = MinSize(sizes, arc, pos, pos + o.ReachMin);
-                double len = Math.Max(o.ReachMin, o.ReachWidths * 2 * w0) * (1 + 0.6 * r(1));
+                double len = Math.Max(o.ReachMin, o.ReachWidths * 2 * w0) * Multiplier(o);
                 if (pos + o.ReachMin > end) { if (slot == 0) count?.Invoke(BraidNetStats.Reason.Short); break; }
                 len = Math.Min(len, end - pos);
                 if (r(0) >= o.Chance) { count?.Invoke(BraidNetStats.Reason.Chance); pos += len + o.Spacing; continue; }
@@ -277,13 +284,16 @@ namespace RiverFeatures.Rivers
                 }
                 count?.Invoke(reason);
                 if (b == null) { pos += Math.Max(o.Step * 4, len * 0.5); continue; }
+                b = b with { Links = CrossLinks(b, o, salt => r(300 + salt)) };   // 1.1.0-dev.24
                 result.Add(b);
-                foreach (var ch in b.Channels)
+                foreach (var ch in b.Channels.Concat(b.Links))
                     for (int k = 0; k + 1 < ch.Points.Count; k++) placed.Add((ch.Points[k], ch.Points[k + 1], Math.Max(ch.HalfWidths[k], ch.HalfWidths[k + 1])));
                 pos += len + o.Spacing;
             }
             return result;
         }
+
+        static double Multiplier(BraidNetOptions o) => Math.Clamp(o.ReachMultiplier, 0.25, 3);
 
         static float MinSize(IReadOnlyList<float> sizes, List<double> arc, double s0, double s1)
         {
@@ -501,6 +511,113 @@ namespace RiverFeatures.Rivers
                 }
             }
             return (At(line, arc, Math.Min(arc[^1], at + 12)) - At(line, arc, Math.Max(0, at - 12))).Normalized();
+        }
+
+        // ---------- 1.1.0-dev.24: cross-links between neighbouring channels of one braid ----------
+
+        /// <summary>
+        /// 1.1.0-dev.24: cross-links of one braid. Its channels are ordered across the river (outermost right side channel,
+        /// ..., the parent, ..., outermost left); every neighbouring pair gets up to <see cref="BraidNetOptions.LinksPerPair"/>
+        /// tries, each kept with <see cref="BraidNetOptions.LinkChance"/>. A link leaves one channel in its middle stretch
+        /// and runs diagonally downstream (about 30 to 40 degrees off the parent's direction) across the bar into its
+        /// neighbour; it keeps land to every channel it does not join and to the other links. Points downstream end first,
+        /// as side channels. Pure.
+        /// </summary>
+        public static List<BraidChannel> CrossLinks(BraidSet b, BraidNetOptions o, Func<int, double> rnd)
+        {
+            var result = new List<BraidChannel>();
+            if (b == null || b.Channels.Count == 0 || o.LinkChance <= 0 || o.LinksPerPair <= 0) return result;
+            // Every channel as (points, half-widths), downstream first; the parent has its own width all along.
+            var chans = new List<(List<P2> pts, List<float> hw, int side)>();
+            var parentHw = Enumerable.Repeat(b.ParentSize, b.Reach.Count).ToList();
+            var right = b.Channels.Where(c => c.Side < 0).ToList(); var left = b.Channels.Where(c => c.Side > 0).ToList();
+            for (int k = right.Count - 1; k >= 0; k--) chans.Add((right[k].Points, right[k].HalfWidths, -1));
+            chans.Add((b.Reach, parentHw, 0));
+            foreach (var c in left) chans.Add((c.Points, c.HalfWidths, 1));
+            int salt = 0;
+            for (int n = 0; n + 1 < chans.Count; n++)
+                for (int t = 0; t < o.LinksPerPair; t++)
+                {
+                    double r0 = rnd(salt++), r1 = rnd(salt++), r2 = rnd(salt++), r3 = rnd(salt++);
+                    if (r0 >= o.LinkChance) continue;
+                    // Alternate the direction: from the inner channel to the outer one, then back.
+                    bool flip = (n + t) % 2 == 1;
+                    var A = flip ? chans[n + 1] : chans[n]; var B = flip ? chans[n] : chans[n + 1];
+                    var link = TryCrossLink(A.pts, A.hw, B.pts, B.hw, chans, result, o, t, r1, r2, r3);
+                    for (int retry = 1; retry <= 3 && link == null; retry++)   // another spot along the pair, a steeper or flatter diagonal
+                        link = TryCrossLink(A.pts, A.hw, B.pts, B.hw, chans, result, o, t, (r1 + 0.37 * retry) % 1, (r2 + 0.53 * retry) % 1, r3);
+                    if (link != null) result.Add(new BraidChannel(link.Value.pts, link.Value.hw, 0, A.side != 0 ? A.side : B.side));
+                }
+            return result;
+        }
+
+        static (List<P2> pts, List<float> hw)? TryCrossLink(List<P2> A, List<float> hwA, List<P2> B, List<float> hwB,
+            List<(List<P2> pts, List<float> hw, int side)> all, List<BraidChannel> placed, BraidNetOptions o, int t, double r1, double r2, double r3)
+        {
+            var arcA = ArcOf(A); var arcB = ArcOf(B);
+            double la = arcA[^1], lb = arcB[^1];
+            if (la < 48 || lb < 48) return null;
+            // Upstream end on A in its middle stretch (later tries further downstream); arcs run downstream to upstream.
+            double sa = la * Math.Clamp(0.62 - 0.18 * t - 0.12 * r1, 0.3, 0.72);
+            var pa = At(A, arcA, sa);
+            float wA = hwA[Math.Clamp((int)Math.Round(sa / Math.Max(1e-9, la) * (hwA.Count - 1)), 0, hwA.Count - 1)];
+            double across = DistToPolyline(pa, B);
+            double sb = NearestArc(B, pa) - across * (1.2 + 0.6 * r2);   // downstream of pa: the link runs with the flow
+            if (sb < 0.15 * lb) return null;
+            var pb = At(B, arcB, sb);
+            float wB = hwB[Math.Clamp((int)Math.Round(sb / Math.Max(1e-9, lb) * (hwB.Count - 1)), 0, hwB.Count - 1)];
+            float size = (float)Math.Max(Math.Max(1.5, o.MinSubSize * 0.6), Math.Min(wA, wB) * (0.45 + 0.25 * r3));
+            var chord = pa - pb; double len = chord.Length;
+            if (len < 16) return null;
+            // A slight bow (up to 8% of its length), downstream end first.
+            var mid = (pa + pb) * 0.5 + new P2(-chord.Z, chord.X).Normalized() * (len * 0.08 * (r3 * 2 - 1));
+            var pts = new List<P2>(); var hw = new List<float>();
+            int steps = Math.Max(3, (int)Math.Ceiling(len / o.Step));
+            for (int k = 0; k <= steps; k++)
+            {
+                double u = k / (double)steps;
+                pts.Add(pb * ((1 - u) * (1 - u)) + mid * (2 * u * (1 - u)) + pa * (u * u));
+                hw.Add(size);
+            }
+            if (MaxTurn(pts) > o.MaxTurnDegrees) return null;
+            // Heading: within HeadingDegrees of the downstream direction of A's own course there.
+            var down = (At(A, arcA, Math.Max(0, sa - 12)) - At(A, arcA, Math.Min(la, sa + 12))).Normalized();
+            double cosMax = Math.Cos(o.HeadingDegrees * Math.PI / 180);
+            for (int k = 0; k + 1 < pts.Count; k++)
+            {
+                var d = (pts[k] - pts[k + 1]).Normalized();
+                if (d.Length > 0.5 && P2.Dot(d, down) < cosMax) return null;
+            }
+            // Land to every channel it does not join; its own two only over its middle third (it leaves and joins them there).
+            for (int k = 1; k + 1 < pts.Count; k++)
+            {
+                bool middle = k >= pts.Count * 0.33 && k <= pts.Count * 0.67;
+                foreach (var c in all)
+                {
+                    bool own = ReferenceEquals(c.pts, A) || ReferenceEquals(c.pts, B);
+                    if (own && !middle) continue;
+                    double keep = (own ? 1 : o.GapMargin) + size + c.hw.Max();
+                    if (own) keep = 1 + size + (ReferenceEquals(c.pts, A) ? wA : wB);
+                    if (DistToPolyline(pts[k], c.pts) < keep) return null;
+                }
+                foreach (var l in placed)
+                    if (DistToPolyline(pts[k], l.Points) < o.GapMargin + size + l.HalfWidths[0]) return null;
+            }
+            return (pts, hw);
+        }
+
+        static double NearestArc(List<P2> line, P2 p)
+        {
+            double best = double.MaxValue, at = 0, s = 0;
+            for (int k = 0; k + 1 < line.Count; k++)
+            {
+                var ab = line[k + 1] - line[k]; double l = ab.Length;
+                double u = l > 1e-9 ? Math.Clamp(P2.Dot(p - line[k], ab) / (l * l), 0, 1) : 0;
+                double d = (line[k] + ab * u - p).Length;
+                if (d < best) { best = d; at = s + u * l; }
+                s += l;
+            }
+            return at;
         }
 
         // ---------- polyline helpers ----------

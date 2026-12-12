@@ -173,14 +173,14 @@ namespace RiverFeatures.Tests.Rivers
         }
 
         [Fact]
-        public void Bed_SandyIsMostlySand_RockyIsGravelAndCobble()
+        public void Bed_SandyIsMostlySand_RockyIsGravelAndCrackedRock()
         {
             var sandy = Enumerable.Range(0, 100).Select(k => RiverCharacter.Bed(0.1, k / 100.0)).ToList();
             Assert.True(sandy.Count(m => m == CharacterMaterial.Sand) >= 80);
-            Assert.DoesNotContain(CharacterMaterial.Cobble, sandy);
+            Assert.DoesNotContain(CharacterMaterial.Cracked, sandy);
             var rocky = Enumerable.Range(0, 100).Select(k => RiverCharacter.Bed(0.9, k / 100.0)).ToList();
             Assert.DoesNotContain(CharacterMaterial.Sand, rocky);
-            Assert.Contains(CharacterMaterial.Cobble, rocky);
+            Assert.Contains(CharacterMaterial.Cracked, rocky);
             Assert.Contains(CharacterMaterial.Gravel, rocky);
             var mixed = Enumerable.Range(0, 100).Select(k => RiverCharacter.Bed(0.5, k / 100.0)).ToList();
             Assert.Contains(CharacterMaterial.Sand, mixed); Assert.Contains(CharacterMaterial.Gravel, mixed);
@@ -212,7 +212,10 @@ namespace RiverFeatures.Tests.Rivers
         {
             Assert.Equal(new[] { "sand-sandstone", "sand-granite" }, RiverCharacter.Codes(CharacterMaterial.Sand, "sandstone"));
             Assert.Equal(new[] { "gravel-basalt", "gravel-granite" }, RiverCharacter.Codes(CharacterMaterial.Gravel, "basalt"));
-            Assert.Equal(new[] { "cobblestone-halite", "gravel-halite", "gravel-granite" }, RiverCharacter.Codes(CharacterMaterial.Cobble, "halite"));
+            Assert.Equal(new[] { "crackedrock-halite", "crackedrock-granite", "gravel-halite", "gravel-granite" }, RiverCharacter.Codes(CharacterMaterial.Cracked, "halite"));
+            // 1.1.0-dev.30: no cobblestone anywhere (a player-made block in Vintage Story).
+            foreach (CharacterMaterial m in Enum.GetValues(typeof(CharacterMaterial)))
+                foreach (var code in RiverCharacter.Codes(m, "granite")) Assert.DoesNotContain("cobble", code);
             Assert.Equal("rock-andesite", RiverCharacter.Codes(CharacterMaterial.Rock, "andesite")[0]);
             Assert.Equal("gravel-granite", RiverCharacter.Codes(CharacterMaterial.Gravel, null)[0]);
             Assert.Empty(RiverCharacter.Codes(CharacterMaterial.None, "granite"));

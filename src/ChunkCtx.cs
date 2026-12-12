@@ -354,10 +354,10 @@ namespace RiverFeatures
         public long BraidColumns;
         /// <summary>1.1.0-dev.11: low plants on braid bars above the water (BraidSurface).</summary>
         public long BraidPlants;
-        /// <summary>1.1 rapids: bed and bank columns given cobbles, gravel or loose rock (RapidSurface).</summary>
+        /// <summary>1.1 rapids: bed and bank columns given cracked rock, gravel or loose rock (RapidSurface).</summary>
         public long RapidColumns;
         public long FanColumns;
-        /// <summary>1.1 river character: bed columns (under water) and bank columns given sand, gravel, cobble or rock (RiverCharacterSurface).</summary>
+        /// <summary>1.1 river character: bed columns (under water) and bank columns given sand, gravel, cracked rock or rock (RiverCharacterSurface).</summary>
         public long CharacterBed, CharacterBank;
         /// <summary>1.1 diagnostics: columns between braided channels left alone because the ground is above sea + 1 / below sea - 1.</summary>
         public long BraidTooHigh, BraidTooLow;

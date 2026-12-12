@@ -360,7 +360,12 @@ namespace RiverFeatures.Rivers
             double spread = o.SpreadDegrees * (kind == DeltaKind.Small ? 0.55 : kind == DeltaKind.Shallow ? 1.25 : kind == DeltaKind.Braided ? 1.35 : 1.0) * Math.Clamp(0.7 + 0.3 * scale, 0.7, 1.3);
             // Flight test 16b: shallow channels were 1.2 x the width share, a 1-block-deep body about 50 blocks wide along every
             // finger (too broad and flat); now 0.6 x, so the deep groove in its middle reads as the channel.
-            float size = Math.Max(o.MinBranchSize, m.StartSize * o.WidthShare * (kind == DeltaKind.Small ? 0.7f : kind == DeltaKind.Shallow ? 0.6f : kind == DeltaKind.Braided ? 0.5f : 1f) * (float)Math.Sqrt(scale));
+            // 1.1.0-dev.24 (901,-5373): Braided arms were 0.25 x the river each (and 0.55..1 of that), so a wide river pinched into
+            // thin channels at the apex. Now each of the k2 arms and the stem carries an even share of the flow (width ~ sqrt(share)):
+            // 2 x WidthShare x river / sqrt(k2 + 1), so the arms together are about as wide as the river that feeds them.
+            float size = kind == DeltaKind.Braided
+                ? Math.Max(o.MinBranchSize, m.StartSize * o.WidthShare * 2f / (float)Math.Sqrt(k2 + 1))
+                : Math.Max(o.MinBranchSize, m.StartSize * o.WidthShare * (kind == DeltaKind.Small ? 0.7f : kind == DeltaKind.Shallow ? 0.6f : 1f) * (float)Math.Sqrt(scale));
             float speed = kind == DeltaKind.Shallow ? 0.3f : kind == DeltaKind.Braided ? 0.6f : 1f;
             // 1.1 delta arms: the main stem kept its full width past the apex and the distributaries left it 12..30 degrees
             // apart, so they ran beside it, nearly parallel, for most of their way to the sea (one wide river with thin
@@ -416,8 +421,8 @@ namespace RiverFeatures.Rivers
                         if (tooHigh != null && tooHigh(pts)) { why?.Invoke(DeltaOutcome.ArmTooHigh); continue; }
                         // 1.1.0-dev.20 (-4399,30793): an arm must not cut across another river or one of this river's own tributaries.
                         if (crosses != null && crosses(pts, armSize)) { why?.Invoke(DeltaOutcome.ArmCrossesRiver); continue; }
-                        // 1.1.0-dev.18: Braided arms carry unequal flow, so their widths vary (0.55..1 x, never wider than checked).
-                        float sz = kind == DeltaKind.Braided ? Math.Max(o.MinBranchSize * 0.5f, armSize * (float)(0.55 + 0.45 * rnd(40 + list.Count))) : armSize;
+                        // 1.1.0-dev.18: Braided arms carry unequal flow, so their widths vary (1.1.0-dev.24: 0.75..1 x, was 0.55..1; never wider than checked).
+                        float sz = kind == DeltaKind.Braided ? Math.Max(o.MinBranchSize * 0.5f, armSize * (float)(0.75 + 0.25 * rnd(40 + list.Count))) : armSize;
                         list.Add(new Channel(end, apex.Value, sz, kind, speed));
                     }
                 }

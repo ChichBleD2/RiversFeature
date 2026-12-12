@@ -94,7 +94,9 @@ namespace RiverFeatures
                     if (s < 0) continue;
                     // 0 when locked or outside the mask; the edge inset (SwampEdges) makes the edge wander instead of running parallel
                     // to a river band, the coast or a slope line. World noise only, so every chunk agrees on this column.
-                    double lockFade = SwampEdges.Shape(WaterRules.LockFade(isLocked, lx, lz, fm), SwampEdges.Inset(c.Seed, bx + lx, bz + lz, cfg.SwampEdgeNoise));
+                    // 1.1.0-dev.27: the inset also moves where the full weight (the ground drop) starts (SwampEdges.EdgeWeight).
+                    double lockFade = IsLocked(lx, lz) ? 0 : SwampEdges.EdgeWeight(fm <= 0 ? 1 : WaterRules.LockDistance(isLocked, lx, lz, fm), fm,
+                        SwampEdges.Inset(c.Seed, bx + lx, bz + lz, cfg.SwampEdgeNoise));
                     if (lockFade <= 0) continue;
                     // Lowest final surface any chunk can give this column (rain weight <= 1 only lowers the cut).
                     minFinal[wi] = WaterRules.SwampLowest(s, target, cutMax, lockFade);

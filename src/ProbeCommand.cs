@@ -11,7 +11,8 @@ namespace RiverFeatures
     /// /rfprobe [radius]: what the columns around the player actually hold, for diagnosing water artifacts (flight test 8).
     /// Per column: the top solid block, the water (top and bottom Y, block code at the top), empty cells between the water
     /// and the ground below it, whether River Features placed the water (PlacedWater mod data), the original height if
-    /// River Features changed the column, and Rivers' flow vector. A summary lists the water block codes seen and every pair of
+    /// River Features changed the column, Rivers' flow vector, and (1.1.0-dev.33) what river character did to the column
+    /// this session and why (CharacterDiag; "-" = no note: chunk generated earlier, or not beside a character river). A summary lists the water block codes seen and every pair of
     /// orthogonally adjacent water columns whose surfaces differ (a water step). Read-only.
     /// </summary>
     public static class ProbeCommand
@@ -30,7 +31,7 @@ namespace RiverFeatures
                 });
         }
 
-        sealed class Col { public int X, Z, Ground = -1, WTop = -1, WBot = -1, Empty, Orig = -1, PlanTop = -1, PlanSurf = -1; public string Code, GroundCode, Why = "-"; public bool Tw; public float Flow; }
+        sealed class Col { public int X, Z, Ground = -1, WTop = -1, WBot = -1, Empty, Orig = -1, PlanTop = -1, PlanSurf = -1; public string Code, GroundCode, Why = "-"; public bool Tw; public float Flow; public string Char = "-"; }
 
         static string Probe(ICoreServerAPI api, BlockPos at, int r)
         {
@@ -69,19 +70,22 @@ namespace RiverFeatures
                     var ch = ba.GetChunkAtBlockPos(new BlockPos(c.X, Math.Max(1, c.WTop), c.Z));
                     var flow = ch?.GetModdata<float[]>(FlowFix.ModDataKey, null);
                     if (flow != null && flow.Length == 2 * FlowFix.Cells) c.Flow = (float)Math.Sqrt(flow[i] * flow[i] + flow[1024 + i] * flow[1024 + i]);
+                    // 1.1.0-dev.33: what river character did here this session (CharacterDiag).
+                    if (CharacterDiag.TryGet(c.X, c.Z, out var cw, out var ck))
+                        c.Char = CharacterDiag.Describe(cw) + (ck.HasValue ? " [" + ck.Value.ToString().ToLowerInvariant() + "]" : "");
                     cols[(dx, dz)] = c;
                 }
 
             var sb = new StringBuilder();
             sb.Append("River Features probe at ").Append(at.X).Append(',').Append(at.Y).Append(',').Append(at.Z).Append(" (r ").Append(r).Append(")\n");
-            sb.Append("x,z: ground [block] | water bot..top [code] | empty below surface | RF water | orig height | RF planned top/surface | flow | lake decision\n");
+            sb.Append("x,z: ground [block] | water bot..top [code] | empty below surface | RF water | orig height | RF planned top/surface | flow | lake decision | river character\n");
             for (int dz = -r; dz <= r; dz++)
                 for (int dx = -r; dx <= r; dx++)
                 {
                     var c = cols[(dx, dz)];
                     sb.Append(c.X).Append(',').Append(c.Z).Append(": ").Append(c.Ground).Append(" [").Append(c.GroundCode).Append("] | ");
                     if (c.WTop >= 0) sb.Append(c.WBot).Append("..").Append(c.WTop).Append(" [").Append(c.Code).Append(']'); else sb.Append("dry");
-                    sb.Append(" | ").Append(c.Empty).Append(" | ").Append(c.Tw ? "yes" : "no").Append(" | ").Append(c.Orig).Append(" | ").Append(c.PlanTop < 0 ? "-" : c.PlanTop + "/" + c.PlanSurf).Append(" | ").Append(c.Flow.ToString("0.##")).Append(" | ").Append(c.Why).Append('\n');
+                    sb.Append(" | ").Append(c.Empty).Append(" | ").Append(c.Tw ? "yes" : "no").Append(" | ").Append(c.Orig).Append(" | ").Append(c.PlanTop < 0 ? "-" : c.PlanTop + "/" + c.PlanSurf).Append(" | ").Append(c.Flow.ToString("0.##")).Append(" | ").Append(c.Why).Append(" | ").Append(c.Char).Append('\n');
                 }
             int steps = 0;
             var stepList = new StringBuilder();
@@ -95,6 +99,31 @@ namespace RiverFeatures
                         steps++;
                         if (steps <= 8) stepList.Append(' ').Append(a.X).Append(',').Append(a.Z).Append('=').Append(a.WTop).Append(" vs ").Append(b.X).Append(',').Append(b.Z).Append('=').Append(b.WTop).Append(';');
                     }
+            // 1.1.0-dev.34: structures whose footprint covers a probed column (the river character and swamp keep-outs).
+            var structs = new HashSet<string>();
+            try
+            {
+                int rs = ba.RegionSize;
+                if (rs > 0)
+                {
+                    int rx0 = (int)Math.Floor((double)at.X / rs), rz0 = (int)Math.Floor((double)at.Z / rs);
+                    for (int rdz = -1; rdz <= 1; rdz++)
+                        for (int rdx = -1; rdx <= 1; rdx++)
+                        {
+                            var list = ba.GetMapRegion(rx0 + rdx, rz0 + rdz)?.GeneratedStructures;
+                            if (list == null) continue;
+                            foreach (var s in list.ToArray())
+                            {
+                                var l = s?.Location;
+                                if (l == null) continue;
+                                if (l.MaxX < at.X - r - 12 || l.MinX > at.X + r + 12 || l.MaxZ < at.Z - r - 12 || l.MinZ > at.Z + r + 12) continue;
+                                structs.Add(s.Code + " x " + l.MinX + ".." + l.MaxX + " z " + l.MinZ + ".." + l.MaxZ);
+                            }
+                        }
+                }
+            }
+            catch (Exception) { structs.Add("(could not read structures)"); }
+            sb.Append("structures within 12 blocks: ").Append(structs.Count == 0 ? "none" : string.Join("; ", structs)).Append('\n');
             sb.Append("water codes: ").Append(string.Join(", ", codes)).Append('\n');
             sb.Append("water steps between adjacent columns: ").Append(steps).Append(stepList);
             return sb.ToString();

@@ -30,7 +30,7 @@ namespace RiverFeatures.Tests.Rivers
             var c = new HierarchyConfig { BraidRiverChance = 3, BraidFlatSlope = double.NaN, BraidSinuosity = 0.5, BraidSpacing = -1, BraidSideFlowShare = 2, DeltaBraidedShare = -1 };
             c.Sanitize();
             Assert.Equal(1, c.BraidRiverChance);
-            Assert.Equal(0.03, c.BraidFlatSlope);
+            Assert.Equal(0.05, c.BraidFlatSlope);   // 1.1.0-dev.25 default
             Assert.Equal(1, c.BraidSinuosity);
             Assert.Equal(0, c.BraidSpacing);
             Assert.Equal(0.8, c.BraidSideFlowShare);
@@ -46,7 +46,7 @@ namespace RiverFeatures.Tests.Rivers
             Assert.Equal(HierarchyConfig.CurrentVersion, old.ConfigVersion);
             Assert.True(old.BraidsEnabled);
             Assert.True(old.BraidOnRivers);
-            Assert.Equal(160, old.BraidSpacing);
+            Assert.Equal(96, old.BraidSpacing);   // 1.1.0-dev.25 default
             var back = JObject.Parse(JsonConvert.SerializeObject(old));
             foreach (var key in new[] { "BraidKeepClear", "BraidMaxPerDelta", "BraidMainStem" }) Assert.Null(back[key]);
             foreach (var key in new[] { "BraidOnRivers", "BraidRiverChance", "BraidFlatSlope", "BraidSideFlowShare", "BraidSinuosity", "BraidBeltRatio", "BraidSpacing", "BraidedApexReach", "DeltaBraidedShare" })

@@ -24,19 +24,23 @@ namespace RiverFeatures.Tests.Rivers
         [Fact]
         public void BraidedDelta_HasManyNarrowArms_OfVaryingWidth()
         {
-            bool varied = false; int most = 0;
+            bool varied = false; int most = 0; float widest = 0;
             for (int s = 1; s <= 12; s++)
             {
                 var net = River();
                 var ch = RiverNet.CoastDelta(net, RiverNet.Classify(net), 0, 50, Braided(), Ocean, 30, null, salt => RiverNet.Hash01(s, 3, 5, salt));
                 if (ch.Count == 0) continue;
                 Assert.All(ch, c => Assert.Equal(DeltaKind.Braided, c.Kind));
-                Assert.All(ch, c => Assert.True(c.Size <= 40 * 0.5f * 0.5f + 1e-3, "arm half-width " + c.Size));
+                // 1.1.0-dev.24: each arm carries an even share of the flow: at most 2 x WidthShare x river / sqrt(4 arms + stem).
+                Assert.All(ch, c => Assert.True(c.Size <= 40 * 0.5f * 2f / (float)Math.Sqrt(5) + 1e-3, "arm half-width " + c.Size));
+                widest = Math.Max(widest, ch.Max(c => c.Size));
                 most = Math.Max(most, ch.Count);
                 if (ch.Select(c => c.Size).Distinct().Count() > 1) varied = true;
             }
             Assert.True(most >= 3, "most arms " + most);
             Assert.True(varied);
+            // 1.1.0-dev.24 (901,-5373): no longer a quarter of the river (10 here) at most: a wide river feeds wide arms.
+            Assert.True(widest > 40 * 0.5f * 0.5f, "widest arm " + widest);
         }
 
         [Fact]

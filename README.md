@@ -5,8 +5,8 @@ carved: longer rivers with a main stem and narrower tributaries, deltas at the c
 channels, rapids, oxbow lakes, varied source lakes, traces of old channels, dry riverbeds and calm headwaters. A small
 terrain pass adds swamps and gives delta banks, braid bars and rapids their material and plants.
 
-**Released: 1.0.1. In development on `main`: 1.1.0 (currently 1.1.0-dev.22).** 1.1 has 369 unit tests and has been flown
-in test worlds, but it has not been tried widely. Bug reports, screenshots with coordinates, and critique are welcome (see
+**Released: 1.2.0** (on ModDB; 1.1.0 before it). 1.2.0 has 383 unit tests and has been flown in test worlds, but it has
+not been tried widely. Bug reports, screenshots with coordinates, and critique are welcome (see
 [Feedback](#feedback)). What changed: [CHANGELOG.md](CHANGELOG.md).
 
 | | |
@@ -18,7 +18,7 @@ in test worlds, but it has not been tried widely. Bug reports, screenshots with 
 
 ## Install
 
-1. Download the zip from [Releases](https://github.com/ChichBleD2/RiversFeature/releases) (or build 1.1 from `main`, see
+1. Download the zip from [Releases](https://github.com/ChichBleD2/RiversFeature/releases) (or build it from `main`, see
    [Building and testing](#building-and-testing)) and put the zip itself (do not unpack it) into your `Mods` folder next to
    Rivers 5.0.2.
 2. Create a **new world** (or travel to land that has not been generated yet). Nothing changes in existing chunks.
@@ -47,21 +47,24 @@ Only one copy may be installed: do not keep an unpacked folder of the mod next t
     river's own tributaries, so they never cut across another channel.
 - **Braided channels** (1.1, `BraidsEnabled`, on by default): side channels split from main stems, tributaries and delta
   arms over low, flat ground, wander beside them in gentle curves and rejoin, with gravel and sand bars between.
-- **Rapids** (1.1, `RapidsEnabled`, on by default): shallow stony bands with cobbles and boulders on steep-banked river
+  Since 1.2, neighbouring channels are joined by diagonal cross-links, and braid length and links are set in the config
+  (`BraidMinLength`, `BraidLengthWidths`, `BraidLengthMultiplier`, `BraidLinkChance`, `BraidLinksPerPair`).
+- **Rapids** (1.1, `RapidsEnabled`, on by default): shallow stony bands with cracked rock and boulders on steep-banked river
   stretches.
 - **Oxbow lakes** beside river bends (some dry), on flat ground, clear of other rivers and of each other.
 - **Traces of the past:** abandoned dry channels, backwaters and floodplain pockets.
 - **Source lakes:** Rivers' lakes at river sources reshaped into oval, finger, winding, lobed or teardrop lakes, kept
   clear of other channels.
 - **Dry rivers** (wadis), likelier where rainfall is low; **calm headwaters** whose flow speeds up downstream.
-- **River character** (1.1, `RiverCharacterEnabled`, off by default): sandy and rocky reaches with exposed bed and bank
-  surface. Alluvial fans (`FansEnabled`) are paused and off.
+- **River character** (1.1, `RiverCharacterEnabled`, off by default): sandy, mixed and rocky reaches. Sand, gravel or
+  cracked rock covers part of the bed in organic patches (1.2, `RiverCharacterBedCover`, default 0.2) and a strip of the
+  banks; the rest keeps Rivers' own bed. `/rfprobe` shows what it did to each column and why. Alluvial fans (`FansEnabled`) are paused and off.
 
 **Terrain pass**
 - **Swamps** on low, flat, rainy ground: shallow water pockets, peat and marsh plants. Their outlines are noise-shaped
   (`SwampEdgeNoise`), so patches are lobed and their edges wander instead of forming circles or straight bands.
 - **Delta banks:** bank material (sand, mud, gravel, rock) and plants matching each delta's character.
-- **Braid bars and rapids** (1.1): gravel and sand bars between braided channels; cobbles and boulders at rapids.
+- **Braid bars and rapids** (1.1): gravel and sand bars between braided channels; cracked rock and boulders at rapids.
 - **Structure check:** ruins, BetterRuins buildings and trader camps are not placed in water, half-submerged, or on
   islands and spits. A building on a river bank or shore is fine.
 
@@ -99,7 +102,7 @@ All need the `controlserver` privilege.
 | `/rffind river [min] [max]` | Rivers near you (within 24,000 blocks) by main-stem length: the longest, or the nearest in a range (`8000`, `5000 9000`, `8k`). `/rffind river all ...` searches the whole session. |
 | `/rffind kinds` | What was logged this session, with counts. |
 | `/riverfeatures show \| set \| reload` | Show or change `riverfeatures-lakes.json`. |
-| `/rfprobe [radius]` | Read-only diagnostics of the ground and water around you. |
+| `/rfprobe [radius]` | Read-only diagnostics of the ground and water around you, including what river character did to each column and why. |
 
 The server log ends each session with summary lines (rivers, deltas by type and look, oxbows, traces, source-lake
 shapes, trims, structure vetoes, Rivers regions built and any that failed). Since 1.1 it also counts braids and rapids,
@@ -110,8 +113,9 @@ low delta count can be traced to one check.
 
 - **Rivers 5.0.2** is required. If Rivers' internals do not match (another Rivers version), the river network part stays
   off with one log line and Rivers runs unchanged.
-- **Rivers Extended** (checked against 0.1.0): if installed, its estuaries shape each river's own mouth, so River Features
-  leaves mouth depth alone there; River Features deltas stay on beside them (`DeltasWithRiversExtended`, default true).
+- **Rivers Extended** (checked against 0.1.0) works with River Features. Its estuaries shape each river's own mouth, so
+  River Features leaves mouth depth alone there; River Features deltas stay on beside them (`DeltasWithRiversExtended`,
+  default true).
   - Rivers Extended's estuary extension takes every unparented river node for a mouth, which would include River
     Features' oxbows, traces and delta channels. River Features patches that one method so it skips its own chains; the
     startup log says so, or warns if the method is not found in a different version.
@@ -129,12 +133,12 @@ low delta count can be traced to one check.
   its high landform weights, River Features' own five small landforms become rare, which is harmless. Its story-structure
   changes do not matter: structures are protected wherever they end up. If any landform mod ships a curve River Features
   cannot read, the server log names it once.
-- **Watersheds** (7.0.6) is supported since 1.1.0. Watersheds replaces the game's map layers with its own and carves
+- **Watersheds** (7.0.6) works with River Features since 1.1.0. Watersheds replaces the game's map layers with its own and carves
   Rivers' network in its own terrain pass. River Features reads the landform, ocean and climate layers from Watersheds
   where the game's are unset, so its deltas and terrain checks work there; the startup log names where each layer came
   from. Watersheds' own streams and lakes are left as they are; River Features changes Rivers' rivers only.
-- **Watersheds and Rivers Extended cannot be used together.** Use one or the other; River Features logs a warning when
-  both are enabled.
+- **Note:** Watersheds and Rivers Extended conflict with *each other*, so use only one of those two alongside River
+  Features. River Features logs a warning if both are on.
 - **Conquest Landform Overhaul (CLO)** works with it: its landforms go through the same terrain checks. With Config lib
   installed, Conquest's own lake settings in `landformoverhaul.yaml` are not applied (a Conquest/Config lib issue: setting
   names with spaces do not parse), so its built-in defaults are used. Details: [docs/CONQUEST_COMPAT.md](docs/CONQUEST_COMPAT.md).

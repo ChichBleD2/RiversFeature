@@ -53,6 +53,27 @@ namespace RiverFeatures
             return Math.Clamp((fade - inset) / (1 - inset), 0, Math.Min(1, fade));
         }
 
+        /// <summary>1.1.0-dev.27: how far the full-weight line moves in toward locked ground per unit of inset (see EdgeWeight).</summary>
+        public const double ReachPerInset = 1.4;
+
+        /// <summary>
+        /// 1.1.0-dev.27 (5199,3573: rectangular swamps on flat ground): the swamp weight at <paramref name="dist"/> blocks from the
+        /// nearest locked column. Before, Shape only lowered the weight inside the fade band; the full weight (and so, on flat
+        /// ground where the cut is a single block, the whole ground drop) still began exactly <paramref name="margin"/> blocks
+        /// from locked ground, so the drop ran as a straight wall parallel to a structure keep-out rectangle, a river band or the
+        /// coast. Now the full weight is reached at margin x (1 - ReachPerInset x inset) (at least 1 block), so the noise moves
+        /// the drop line itself in and out; Shape then trims the weak edge as before. 0 at or inside locked ground (dist &lt;= 0),
+        /// never above 1, and the old Shape(Fade(dist, margin), 0) when inset is 0. Pure.
+        /// </summary>
+        public static double EdgeWeight(double dist, double margin, double inset)
+        {
+            if (double.IsNaN(dist) || dist <= 0) return 0;
+            if (margin <= 0) return 1;
+            double i = double.IsNaN(inset) ? 0 : Math.Clamp(inset, 0, 1);
+            double fullAt = Math.Max(1, margin * (1 - ReachPerInset * i));
+            return Shape(TerrainGuard.Fade(dist, fullAt), i);
+        }
+
         static double Signed(long seed, double x, double z, int salt) => 2 * WaterRules.ValueNoise(seed, x, z, salt) - 1;
     }
 }

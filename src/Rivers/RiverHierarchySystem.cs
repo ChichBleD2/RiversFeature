@@ -89,7 +89,7 @@ namespace RiverFeatures.Rivers
             statRapids = 0; rapidsOff = false;
             statCharSandy = statCharMixed = statCharRocky = statCharNoTerrain = 0; characterOff = false;
             statFans = statFanChannels = statFanOutside = statFanNoTerrain = 0; fansOff = false; fanStats.Reset();
-            statBraids = statBraidChannels = statBraidNoTerrain = statBraidOutside = 0; braidsOff = false;
+            statBraids = statBraidChannels = statBraidNoTerrain = statBraidOutside = statBraidCrossLinks = 0; braidsOff = false;
             statDeltaBraids = statDeltaBraidChannels = 0; deltaBraidStats.Clear(); braidStats.Clear();
             statRegions = statEmptyRegions = statRegionErrors = statRextSkipped = 0; zonesErrorLogged = 0;
             Array.Clear(statDeltaLooks, 0, statDeltaLooks.Length); Array.Clear(statDeltaOutcome, 0, statDeltaOutcome.Length);
@@ -151,7 +151,12 @@ namespace RiverFeatures.Rivers
             rv = RiversAdapter.TryBind(riversAsm);
             if (!rv.Ok)
             {
-                api.Logger.Warning("[RiverFeatures] {0}", "this Rivers version does not match (missing " + rv.Missing + "); the mod stays off and Rivers runs unchanged.");
+                // 1.1.0-dev.26: no version check, only this structural one: a newer Rivers that keeps these members works; one that
+                // changed them leaves the river network part off (swamps and the rest of the terrain pass keep working).
+                string rversion = "?";
+                try { rversion = api.ModLoader.GetMod("rivers")?.Info?.Version ?? "?"; } catch (Exception) { }
+                api.Logger.Warning("[RiverFeatures] {0}", "Rivers " + rversion + " does not match what River Features was built against (5.0.2; missing " + rv.Missing
+                    + "): the river network features (longer rivers, deltas, oxbows, braids, rapids) stay off and Rivers runs unchanged. Swamps and the rest of the terrain pass keep working. Please report the Rivers version.");
                 return;
             }
             try
@@ -193,7 +198,7 @@ namespace RiverFeatures.Rivers
                 foreach (var line in cfg.ApplyWorldSettings(k => api.World.Config?.GetString(k, null)))
                     api.Logger.Notification("[RiverFeatures] {0}", "world setting " + line + " (overrides the mod config for this world).");
                 // GenMaps, landforms and Rivers' valley noise are set up in InitWorldGen; bind on first use (BindTerrain).
-                terrain = null; terrainLogged = 0; bindAttempts = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RapidZones.Clear(); FanZones.Clear(); CharacterZones.Clear(); RiverIndex.Clear(); ResetWorld();
+                terrain = null; terrainLogged = 0; bindAttempts = 0; mouthBankMax = double.NaN; DryChannels.Cap = double.NaN; FeatureLog.Clear(); RiverLog.Clear(); DeltaZones.Clear(); BraidZones.Clear(); RapidZones.Clear(); FanZones.Clear(); CharacterZones.Clear(); CharacterDiag.Clear(); RiverIndex.Clear(); ResetWorld();
                 // Rivers' oceanThreshold is in BLOCKS of submerged land (RiverConfig.cs comment), compared in SetZoneOceanicity
                 // against oceanMapValue x (MapSizeY / 256, integer division) x 0.33333 (read from IL). Convert it to ocean-map units
                 // (0..255), which OceanAt returns: 30 blocks = map value 90 on a 256- or 320-high world.
@@ -220,10 +225,10 @@ namespace RiverFeatures.Rivers
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", !cfg.BraidsEnabled
                 ? "1.1 braided channels (experimental) this session: none, BraidsEnabled is false in riverfeatures-rivers.json (set it to true for braids on rivers and deltas, and for Braided deltas)."
                 : "1.1 braided channels (experimental) this session: on rivers " + statBraids + " braids (" + statBraidChannels + " side channels), in deltas " + statDeltaBraids + " braids ("
-                    + statDeltaBraidChannels + " side channels)" + (braidsOff ? "; switched off after an error (see above)" : "")
+                    + statDeltaBraidChannels + " side channels), cross-links between braid channels " + statBraidCrossLinks + (braidsOff ? "; switched off after an error (see above)" : "")
                     + "; rivers without a terrain estimate " + statBraidNoTerrain + "; river slots by outcome: " + braidStats + "; delta slots by outcome: " + deltaBraidStats + "."));
             // 1.1.0-dev.16: why river mouths got no delta, so a low delta count can be traced to one check.
-            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.1.0-dev.22 river mouths by delta outcome: "
+            api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", "1.2.0 river mouths by delta outcome: "
                 + string.Join(", ", Enum.GetValues(typeof(DeltaOutcome)).Cast<DeltaOutcome>().Select(o => o + " " + Interlocked.Read(ref statDeltaOutcome[(int)o])))
                 + "; mouths without an ocean map " + statDeltaNoOcean + " (no terrain/ocean map bound: no deltas at all)"
                 + ". Per mouth: TooNarrow (below DeltaMinRiverSize), Chance (DeltaChance x (0.5 + width share) missed), NoCoast (no shoreline within 2000 blocks of the mouth), StemTooShort (the stem ends before the apex distance), NoArmFits (every arm failed: ArmNoSea = did not reach water within its run, ArmCrowded = too close to the stem or another arm, ArmTooHigh = above DeltaMaxRise, ArmCrossesRiver = would cross or crowd another river or a tributary; counted per arm tried), Outside (too close to the Rivers region edge), Kept."));
@@ -834,7 +839,7 @@ namespace RiverFeatures.Rivers
                     {
                         var wet = arms.Select(a => !a.Dry).ToList();
                         var links = DeltaLinks.Plan(armPaths, channels.Select(c => c.Size).ToList(), wet, deltaApex, (m.Start - deltaApex).Normalized(),
-                            Math.Max(8, cfg.DeltaArmGap * 0.75), 2, 2.5f, salt => RiverNet.Hash01(seed, mx, mz, 900 + salt),
+                            Math.Max(8, cfg.DeltaArmGap * 0.75), cfg.DeltaLinksPerPair, 2.5f, salt => RiverNet.Hash01(seed, mx, mz, 900 + salt),
                             pts => (model != null && cfg.DeltaMaxRise > 0 && TooHigh(pts, model, o0, cfg.DeltaMaxRise))
                                 || RiverNet.CrossesOther(pts, armMax * 0.7f, crossObs, deltaApex, crossGap, crossJoin));   // 1.1.0-dev.20
                         foreach (var lk in links)
@@ -1167,7 +1172,7 @@ namespace RiverFeatures.Rivers
         /// <summary>
         /// 1.1: rapids on this river (Rapids.Plan). Rivers' water is always at sea level, so a rapid is a band where the bed
         /// rises to BedDepth blocks under the water: the node's bank factor is capped with a band profile (DryChannels, the
-        /// same hook as dry and shallow channels) that ramps back at most one block per block, and the chunk pass lays cobbles
+        /// same hook as dry and shallow channels) that ramps back at most one block per block, and the chunk pass lays cracked rock
         /// and boulders there (RapidZones / RapidSurface). Nodes that already have a depth cap (dry rivers, delta stems, mouth
         /// fades) are left alone. Isolated: a failure switches only rapids off for the session.
         /// </summary>
@@ -1299,6 +1304,8 @@ namespace RiverFeatures.Rivers
 
         /// <summary>RiverCharacterBankWidth of the loaded config (3 when none).</summary>
         public static double CharacterBankWidth => cfg?.RiverCharacterBankWidth ?? 3;
+        /// <summary>RiverCharacterBedCover of the loaded config (0.2 when none).</summary>
+        public static double CharacterBedCover => cfg?.RiverCharacterBedCover ?? 0.2;
 
         /// <summary>Rivers' heightBoost (8 when it cannot be read).</summary>
         static int HeightBoost(object riversConfig)
@@ -1339,7 +1346,7 @@ namespace RiverFeatures.Rivers
         /// <summary>Whether the chunk pass lays fan cones (FanSurface; 1.1, FansEnabled).</summary>
         public static bool FanSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.FansEnabled && rv != null;
 
-        /// <summary>Whether the chunk pass lays cobbles and boulders at rapids (RapidSurface; 1.1, RapidsEnabled).</summary>
+        /// <summary>Whether the chunk pass lays cracked rock and boulders at rapids (RapidSurface; 1.1, RapidsEnabled).</summary>
         public static bool RapidSurfaceOn => !disabled && cfg != null && cfg.Enabled && cfg.RapidsEnabled && rv != null;
 
         static volatile bool dryOn;

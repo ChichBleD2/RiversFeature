@@ -14,7 +14,7 @@ namespace RiverFeatures.Rivers
     /// </summary>
     public partial class RiverHierarchySystem
     {
-        static long statBraids, statBraidChannels, statBraidNoTerrain, statBraidOutside, statDeltaBraids, statDeltaBraidChannels;
+        static long statBraidCrossLinks, statBraids, statBraidChannels, statBraidNoTerrain, statBraidOutside, statDeltaBraids, statDeltaBraidChannels;
         static readonly BraidNetStats braidStats = new BraidNetStats(), deltaBraidStats = new BraidNetStats();
         static volatile bool braidsOff;
 
@@ -102,7 +102,7 @@ namespace RiverFeatures.Rivers
             {
                 var zone = new BraidZone();
                 zone.AddChannel(World(b.Reach), b.ParentSize);
-                foreach (var ch in b.Channels)
+                foreach (var ch in b.Channels.Concat(b.Links))
                 {
                     int before = nodes.Count;
                     rv.AddChain(river, ch.Points, ch.HalfWidths[0], seed, speed);
@@ -119,7 +119,7 @@ namespace RiverFeatures.Rivers
                         placed?.Add((ch.Points[k], ch.Points[k + 1], s));
                     }
                     zone.AddChannel(World(ch.Points), ch.HalfWidths.Select(w => (double)w).ToList());
-                    added++;
+                    if (ch.FlowShare == 0) CountOnce(ref statBraidCrossLinks); else added++;   // 1.1.0-dev.24: cross-links counted apart
                 }
                 BraidZones.Add(origin.X + b.Mid.X, origin.Z + b.Mid.Z, zone);
                 LogOnce(origin.X + b.Mid.X, origin.Z + b.Mid.Z, "braid");
@@ -225,7 +225,7 @@ namespace RiverFeatures.Rivers
                         salt => RiverNet.Hash01(seed, mx, mz, salt0 + salt), reason => { if (!repeatBuild) deltaBraidStats.Add(reason); });
                     var keep = new List<BraidSet>();
                     foreach (var b in sets)
-                        if (b.Channels.All(ch => ch.Points.All(inside))) keep.Add(b);
+                        if (b.Channels.Concat(b.Links).All(ch => ch.Points.All(inside))) keep.Add(b);
                         else if (!repeatBuild) deltaBraidStats.Add(BraidNetStats.Reason.Outside);
                     if (keep.Count == 0) continue;
                     int depth = r.shallow ? 1 : RiverNet.Hash01(seed, mx, mz, salt0 + 49) < 0.5 ? 1 : 2;
@@ -299,7 +299,7 @@ namespace RiverFeatures.Rivers
                         salt => RiverNet.Hash01(seed, rx, rz, 1000 + salt), reason => { if (!repeatBuild) braidStats.Add(reason); });
                     var keep = new List<BraidSet>();
                     foreach (var b in sets)
-                        if (b.Channels.All(ch => ch.Points.All(inside))) keep.Add(b);
+                        if (b.Channels.Concat(b.Links).All(ch => ch.Points.All(inside))) keep.Add(b);
                         else { CountOnce(ref statBraidOutside); if (!repeatBuild) braidStats.Add(BraidNetStats.Reason.Outside); }
                     if (keep.Count == 0) continue;
                     int depth = RiverNet.Hash01(seed, rx, rz, 1090) < 0.5 ? 1 : 2;

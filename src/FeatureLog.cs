@@ -65,6 +65,10 @@ namespace RiverFeatures
                 case "marsh-delta": case "swampy": return "delta-marshy";
                 case "dry-delta": return "delta-dry";
                 case "fans": case "alluvial-fan": case "alluvialfan": return "fan";
+                // 1.1.0-dev.23: "/rffind braids" found nothing because braids are logged as "braid".
+                case "braids": case "braid-channel": case "braid-channels": case "braided-channel": case "braided-channels": return "braid";
+                case "rapid": return "rapids";
+                case "braided-delta": case "braided-deltas": return "delta-braided";
                 default: return kind;
             }
         }

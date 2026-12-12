@@ -7,7 +7,7 @@ namespace RiverFeatures.Rivers
     public enum RiverCharacterKind { Sandy, Mixed, Rocky }
 
     /// <summary>Surface material a bed or bank column gets (RiverCharacterSurface). Rock = the local bare rock ("rock-{rock}").</summary>
-    public enum CharacterMaterial { None, Sand, Gravel, Cobble, Rock }
+    public enum CharacterMaterial { None, Sand, Gravel, Cracked, Rock }
 
     /// <summary>Loose rock on top of a rocky bank column.</summary>
     public enum CharacterLoose { None, Stones, Boulders }
@@ -148,14 +148,14 @@ namespace RiverFeatures.Rivers
         /// <summary>Highest bank ground above the water level that still gets the bank material (sandy shores are lower, stony ones reach a bit higher).</summary>
         public static int BankMaxRise(double rockiness) => rockiness >= RockyFrom ? 3 : 2;
 
-        /// <summary>Bed block under the water: sandy = sand (a few gravel patches), mixed = sand and gravel patches, rocky = gravel with cobble patches. <paramref name="fine01"/> = small-scale noise.</summary>
+        /// <summary>Bed block under the water: sandy = sand (a few gravel patches), mixed = sand and gravel patches, rocky = gravel with patches of cracked rock (no cobblestone: it is a player-made block). <paramref name="fine01"/> = small-scale noise.</summary>
         public static CharacterMaterial Bed(double rockiness, double fine01)
         {
             switch (Classify(rockiness))
             {
                 case RiverCharacterKind.Sandy: return fine01 > 0.85 ? CharacterMaterial.Gravel : CharacterMaterial.Sand;
                 case RiverCharacterKind.Mixed: return fine01 < 0.5 ? CharacterMaterial.Sand : CharacterMaterial.Gravel;
-                default: return fine01 > 0.7 ? CharacterMaterial.Cobble : CharacterMaterial.Gravel;
+                default: return fine01 > 0.7 ? CharacterMaterial.Cracked : CharacterMaterial.Gravel;
             }
         }
 
@@ -181,8 +181,8 @@ namespace RiverFeatures.Rivers
 
         /// <summary>
         /// Block codes for a material on rock <paramref name="rock"/>, most wanted first, with granite fallbacks (codes verified
-        /// in the game: sand-{rock}, gravel-{rock}, cobblestone-{rock}; rock-{rock} is the block the rock name was read from).
-        /// Halite has no cobblestone: the gravel fallback follows.
+        /// in the game: sand-{rock}, gravel-{rock}, crackedrock-{rock} (survival blocktypes/stone/crackedrock.json); rock-{rock} is the block the rock name was read from). No cobblestone: it is a
+        /// player-made block (1.1.0-dev.30).
         /// </summary>
         public static string[] Codes(CharacterMaterial m, string rock)
         {
@@ -191,7 +191,7 @@ namespace RiverFeatures.Rivers
             {
                 case CharacterMaterial.Sand: return new[] { "sand-" + r, "sand-granite" };
                 case CharacterMaterial.Gravel: return new[] { "gravel-" + r, "gravel-granite" };
-                case CharacterMaterial.Cobble: return new[] { "cobblestone-" + r, "gravel-" + r, "gravel-granite" };
+                case CharacterMaterial.Cracked: return new[] { "crackedrock-" + r, "crackedrock-granite", "gravel-" + r, "gravel-granite" };
                 case CharacterMaterial.Rock: return new[] { "rock-" + r, "gravel-" + r, "gravel-granite" };
                 default: return Array.Empty<string>();
             }

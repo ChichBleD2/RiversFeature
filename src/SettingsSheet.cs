@@ -122,6 +122,12 @@ namespace RiverFeatures
             ["BraidSinuosity"] = new("1..2", "How much side channels meander. 1 = straight."),
             ["BraidBeltRatio"] = new("0..10", "Meander belt width over channel width. Bigger = wider, longer bends."),
             ["BraidSpacing"] = new("0..2000 blocks", "Free river between two braids on one line. No cap on the count."),
+            ["BraidMinLength"] = new("32..1000 blocks", "Shortest braid. A braid is max(this, BraidLengthWidths x the river width) long. Shorter braids fit more often."),
+            ["BraidLengthWidths"] = new("2..40", "Braid length in river widths on wide rivers. Smaller = shorter braids."),
+            ["BraidLengthMultiplier"] = new("0.25..3", "Multiplier on every braid's length (1 = base length, 0.5 = half, 2 = double). No random stretch."),
+            ["BraidLinkChance"] = new("0..1", "Chance per try that a cross-link joins two neighbouring channels of a braid. Bigger = more connected channels."),
+            ["BraidLinksPerPair"] = new("0..6", "Cross-link tries per pair of neighbouring braid channels. 0 = no cross-links."),
+            ["DeltaLinksPerPair"] = new("0..6", "Braided deltas: cross-link tries per pair of neighbouring arms. 0 = no cross-links."),
             ["BraidedApexReach"] = new("0..2", "Braided deltas: how far the braided stretch runs on up the river past the apex, as a share of the coast-to-apex length."),
             ["RapidsEnabled"] = new("true/false", "Experimental (1.1): rapids, shallow stony bands on steep-banked river stretches (/rffind rapids)."),
             ["RapidChance"] = new("0..1", "Rapids (experimental): chance per eligible river node."),
@@ -137,10 +143,10 @@ namespace RiverFeatures
             ["FanKeepClear"] = new("0..2000 blocks", "Fans (experimental): the apex keeps this far from mouths, confluences, lakes and features already placed."),
             ["FanMaxStreamSize"] = new("1..50", "Fans (experimental): only streams up to this half-width get fans."),
             ["FanFromDryRivers"] = new("true/false", "Fans (paused, experimental): whether dry rivers can be apex sources; off = only small tributary tips."),
-            ["LagoonsEnabled"] = new("true/false", "Planned for 1.1 (coastal lagoons); no effect yet."),
             ["RiverCharacterEnabled"] = new("true/false", "Experimental (1.1): sandy and rocky river reaches, with sand, gravel or stone exposed on the bed and a bank strip (/rffind river-sandy, river-rocky). New chunks only."),
             ["RiverCharacterBankWidth"] = new("0..6 blocks", "River character (experimental): base width of the sand or gravel bank strip from the water (varies along the river); 0 = bed only."),
             ["RiverCharacterRockyBias"] = new("-1..1", "River character (experimental): positive = stonier rivers, negative = sandier."),
+            ["RiverCharacterBedCover"] = new("0..1 (share)", "River character (experimental): share of the river bed covered with sand, gravel or cracked rock, in noisy patches; the rest keeps Rivers' own muddy gravel. 1 = the whole bed. New chunks only."),
         };
 
         static IEnumerable<FieldInfo> Keys(Type t) =>
@@ -156,7 +162,7 @@ namespace RiverFeatures
         public static string Build(TerrainWatersConfig lakes, HierarchyConfig rivers)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("River Features 1.1.0-dev.22 settings reference (rewritten at every server start; editing THIS file changes nothing).");
+            sb.AppendLine("River Features 1.2.0 settings reference (rewritten at every server start; editing THIS file changes nothing).");
             sb.AppendLine("Edit the numbers in the two JSON files next to it, then restart the server (or /riverfeatures reload for the lakes file).");
             sb.AppendLine("Changes apply to newly generated chunks only. A world-creation setting other than 'Default' overrides its key for that world.");
             sb.AppendLine("Out-of-range values are clamped at load, a value that is not a number falls back to the default; the server log names both.");

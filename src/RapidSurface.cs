@@ -118,22 +118,22 @@ namespace RiverFeatures
     /// <summary>
     /// 1.1 (RapidsEnabled): the look of a rapid. Under water in the band (and half of each ramp), scattered rocks from the
     /// zone's grid (RapidRocks, about a third of the area, never in the open lane along the axis): bars where the bed's top block
-    /// becomes cobblestone or gravel of the local rock, and small boulders of cobblestone up to the water surface (one block
+    /// becomes cracked rock or gravel of the local rock, and small boulders of cracked rock up to the water surface (one block
     /// may poke out); on the dry banks within
     /// <see cref="BankReach"/> blocks of the channel, a sparse scatter of loose boulders and stones. Block codes are the game's
-    /// own (survival blocktypes/stone: cobble/cobblestone.json "cobblestone-{rock}", gravel.json "gravel-{rock}",
+    /// own (survival blocktypes/stone: crackedrock.json "crackedrock-{rock}" (no cobblestone: a player-made block), gravel.json "gravel-{rock}",
     /// looseboulders.json and loosestones.json "-{rock}-free"); a code the game does not have is skipped. Heights are never
     /// changed and water only where a boulder stands; columns near structures or lakes, or already edited, are left alone.
     /// </summary>
     public static class RapidSurface
     {
         public const double BankReach = 4;
-        public enum Bed { None, Cobble, Gravel, Boulder }
+        public enum Bed { None, Cracked, Gravel, Boulder }
         public enum Loose { None, Boulders, Stones }
 
         /// <summary>
         /// Phase 2.2a: what an underwater column of the rapid gets, from the zone's rock grid (RapidRocks): nothing (most of
-        /// it, and always the open lane along the axis), a cobble or gravel bar on the bed (hb = hash 0..1), or a boulder.
+        /// it, and always the open lane along the axis), a cracked-rock or gravel bar on the bed (hb = hash 0..1), or a boulder.
         /// <paramref name="side"/> is signed (RapidZone.FrameSigned).
         /// </summary>
         public static Bed DecideBed(double along, double side, RapidZone z, RiverFeatures.Rivers.RapidRocks.Rock[,] grid, double hb)
@@ -146,7 +146,7 @@ namespace RiverFeatures
             return grid[row, col] switch
             {
                 RiverFeatures.Rivers.RapidRocks.Rock.Boulder => Bed.Boulder,
-                RiverFeatures.Rivers.RapidRocks.Rock.Bar => hb < 0.6 ? Bed.Cobble : Bed.Gravel,
+                RiverFeatures.Rivers.RapidRocks.Rock.Bar => hb < 0.6 ? Bed.Cracked : Bed.Gravel,
                 _ => Bed.None,
             };
         }
@@ -201,10 +201,10 @@ namespace RiverFeatures
                             if (!LooseTop(c, wx, h, wz)) break;
                             string rock = Rock(c, wx, h, wz);
                             int top = bed == Bed.Boulder ? BoulderTop(h, waterTop, WaterRules.Hash01(c.Seed, wx, wz, 137)) : -1;
-                            if (bed == Bed.Boulder && top < 0) bed = Bed.Cobble;
+                            if (bed == Bed.Boulder && top < 0) bed = Bed.Cracked;
                             int id = bed == Bed.Gravel ? First(c.Blocks, "gravel-" + rock, "gravel-granite")
-                                : bed == Bed.Boulder ? First(c.Blocks, "cobblestone-" + rock, "cobblestone-granite")
-                                : First(c.Blocks, "cobblestone-" + rock, "gravel-" + rock, "gravel-granite");
+                                : bed == Bed.Boulder ? First(c.Blocks, "crackedrock-" + rock, "crackedrock-granite")
+                                : First(c.Blocks, "crackedrock-" + rock, "crackedrock-granite", "gravel-" + rock, "gravel-granite");
                             if (id <= 0) break;
                             c.Set(wx, h, wz, id);
                             if (bed == Bed.Boulder)

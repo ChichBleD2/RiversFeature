@@ -506,7 +506,7 @@ namespace RiverFeatures
         }
 
         /// <summary>Any liquid except lava. UNVERIFIED: that water blocks report a LiquidCode that does not start with "lava".</summary>
-        static bool IsWater(Block b)
+        internal static bool IsWater(Block b)
         {
             if (b == null || !b.IsLiquid()) return false;
             string code = b.LiquidCode;

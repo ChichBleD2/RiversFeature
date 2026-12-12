@@ -6,7 +6,7 @@ namespace RiverFeatures.Rivers
     /// <summary>
     /// 1.1 rapids, Layer C: where the rocks of a rapid go, AFTER the flow channel is fixed. A grid over the band (rows along
     /// the river from the band's downstream end, columns across it, column <c>half</c> on the carved centre line, RapidPath)
-    /// gets scattered rock features: low gravel or cobble bars on the bed (under the water) and boulders (1 to
+    /// gets scattered rock features: low gravel or cracked-rock bars on the bed (under the water) and boulders (1 to
     /// <see cref="MaxBoulder"/> columns each, apart from each other) that reach the water surface.
     /// <para>
     /// Channel first: the open lane (half-width <c>laneHalf</c> around the corridor centre of each row, RapidCorridor) and one

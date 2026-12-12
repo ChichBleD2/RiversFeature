@@ -184,28 +184,40 @@ namespace RiverFeatures.Rivers
         /// <summary>1.1.0-dev.16: braids also on main stems and large tributaries over low, flat ground (not only in deltas).</summary>
         public bool BraidOnRivers = true;
         /// <summary>1.1.0-dev.16: chance per slot along a river line (one braid's length plus BraidSpacing) of a braid.</summary>
-        public double BraidRiverChance = 0.35;
+        public double BraidRiverChance = 0.5;   // 1.1.0-dev.25: was 0.35
         /// <summary>1.1.0-dev.11: chance per slot along a delta reach (wet arms, the stem below the apex) of a braid; Braided deltas always try.</summary>
         public double BraidDeltaChance = 0.5;
         /// <summary>1.1.0-dev.16: steepest estimated ground (blocks per block) along the reach and across the side channels' room.</summary>
-        public double BraidFlatSlope = 0.03;
+        public double BraidFlatSlope = 0.05;   // 1.1.0-dev.25: was 0.03
         /// <summary>1.1.0-dev.16: narrowest river (half-width, blocks) that braids on its own line outside deltas.</summary>
         public double BraidMinRiverSize = 10;
         /// <summary>1.1.0-dev.16: highest bank (blocks above the sea) next to a river braid's side channels; 0 = no limit.</summary>
-        public double BraidMaxRise = 6;
+        public double BraidMaxRise = 8;   // 1.1.0-dev.25: was 6
         /// <summary>1.1.0-dev.16: share of the parent's flow the side channels of one braid take together (each width ~ sqrt(its share)).</summary>
         public double BraidSideFlowShare = 0.45;
         /// <summary>1.1.0-dev.16: sinuosity of a side channel's meander (1 = straight).</summary>
-        public double BraidSinuosity = 1.15;
+        public double BraidSinuosity = 1.1;   // 1.1.0-dev.25: was 1.15
         /// <summary>1.1.0-dev.16: meander belt width over channel width (sets the wavelength).</summary>
-        public double BraidBeltRatio = 3.0;
+        public double BraidBeltRatio = 2.5;   // 1.1.0-dev.25: was 3
         /// <summary>1.1.0-dev.16: blocks of parent channel kept free between two braids on one line (there is no count cap).</summary>
-        public double BraidSpacing = 160;
+        public double BraidSpacing = 96;   // 1.1.0-dev.25: was 160
+        /// <summary>1.1.0-dev.23: shortest braid (blocks); a braid is max(BraidMinLength, BraidLengthWidths x the river width) long, times BraidLengthMultiplier.</summary>
+        public double BraidMinLength = 64;
+        /// <summary>1.1.0-dev.23: braid length in river widths (2 x half-width) on wide rivers (was 16, fixed).</summary>
+        public double BraidLengthWidths = 8;
+        /// <summary>1.1.0-dev.23: multiplier on every braid's length (replaces the fixed random 1..1.6 stretch; 1 = the base length).</summary>
+        public double BraidLengthMultiplier = 1.0;
+        /// <summary>1.1.0-dev.24: chance per try that a cross-link joins two neighbouring channels of a braid (side channels or a side channel and the river).</summary>
+        public double BraidLinkChance = 0.5;
+        /// <summary>1.1.0-dev.24: cross-link tries per pair of neighbouring braid channels.</summary>
+        public int BraidLinksPerPair = 2;
+        /// <summary>1.1.0-dev.24: cross-link tries per pair of neighbouring arms of a Braided delta (was 2, fixed).</summary>
+        public int DeltaLinksPerPair = 2;
         /// <summary>1.1.0-dev.16: a Braided delta's braided stretch runs on up the stem past its apex by this share of its coast-to-apex length.</summary>
         public double BraidedApexReach = 0.6;
         /// <summary>1.1.0-dev.16: weight of the Braided delta type next to DeltaSmallShare, DeltaShallowShare and DeltaCarvingShare (BraidsEnabled only).</summary>
         public double DeltaBraidedShare = 0.333;
-        /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cobbles and boulders (RapidSurface). On by default since 1.1.0-dev.22 (existing files keep their value).</summary>
+        /// <summary>Experimental (1.1): rapids (Rapids.Plan), shallow stony bands with cracked rock, gravel and boulders (RapidSurface). On by default since 1.1.0-dev.22 (existing files keep their value).</summary>
         public bool RapidsEnabled = true;
         /// <summary>Rapids tuning (version 13; defaults are the former built-in values): chance per eligible node.</summary>
         public double RapidChance = 0.35;
@@ -231,14 +243,14 @@ namespace RiverFeatures.Rivers
         public double FanMaxStreamSize = 14;
         /// <summary>Fan tuning: whether dry rivers can be apex sources (off: only small tributary tips). Fans are paused; keep this off.</summary>
         public bool FanFromDryRivers = false;
-        /// <summary>Planned for 1.1: coastal lagoons near river mouths. No effect yet.</summary>
-        public bool LagoonsEnabled = false;
         /// <summary>Experimental (1.1): sandy and rocky river character (RiverCharacter, RiverCharacterSurface): sand, gravel or stone on the bed and a bank strip. Off by default.</summary>
         public bool RiverCharacterEnabled = false;
         /// <summary>River character tuning: base width of the bank strip in blocks from the water (varied 0.6..1.4 x along the river, wider on sandy reaches). 0 = bed only.</summary>
         public double RiverCharacterBankWidth = 3;
         /// <summary>River character tuning: added to every reach's rockiness (-1..1): positive = stonier rivers, negative = sandier.</summary>
         public double RiverCharacterRockyBias = 0;
+        /// <summary>River character tuning (1.1.0-dev.34): share of the river bed covered, in noisy patches (0..1). The rest keeps Rivers' own bed (muddy gravel). 1 = the whole bed.</summary>
+        public double RiverCharacterBedCover = 0.2;
 
         /// <summary>
         /// World-creation setting rhOxbowChance (worldconfig.json): a number 0..1 replaces OxbowChance for this world;
@@ -284,7 +296,9 @@ namespace RiverFeatures.Rivers
         /// </summary>
         public static readonly string[] RemovedKeys = { "FlowThroughLakes", "LakeLinkMaxLength", "LakeLinkMaxRise", "LakeLinkLandformWater", "LakeLinkSourceLakes", "LakeLinksPerRiver",
             // 1.1.0-dev.16: the old braid planners and their caps (replaced by BraidNet).
-            "BraidKeepClear", "BraidMinWidthShare", "BraidMaxSlope", "BraidValleyFlatWidth", "BraidMinReach", "BraidMaxPerDelta", "BraidMainStem", "BraidDeltaMaxSlope" };
+            "BraidKeepClear", "BraidMinWidthShare", "BraidMaxSlope", "BraidValleyFlatWidth", "BraidMinReach", "BraidMaxPerDelta", "BraidMainStem", "BraidDeltaMaxSlope",
+            // 1.1.0-dev.28: a planned feature flag that never had an effect, dropped from the mod.
+            "LagoonsEnabled" };
 
         public void Sanitize()
         {
@@ -340,15 +354,21 @@ namespace RiverFeatures.Rivers
             DryRiverChance = Clamp(DryRiverChance, 0, 1, 0.6);
             SourceLakeChance = double.IsNaN(SourceLakeChance) || SourceLakeChance < 0 ? -1 : Math.Min(1, SourceLakeChance);
             LakeRiverClearance = Clamp(LakeRiverClearance, 0, 96, 32);
-            BraidRiverChance = Clamp(BraidRiverChance, 0, 1, 0.35);
+            BraidRiverChance = Clamp(BraidRiverChance, 0, 1, 0.5);
             BraidDeltaChance = Clamp(BraidDeltaChance, 0, 1, 0.5);
-            BraidFlatSlope = Clamp(BraidFlatSlope, 0.001, 0.5, 0.03);
+            BraidFlatSlope = Clamp(BraidFlatSlope, 0.001, 0.5, 0.05);
             BraidMinRiverSize = Clamp(BraidMinRiverSize, 3, 64, 10);
-            BraidMaxRise = Clamp(BraidMaxRise, 0, 100, 6);
+            BraidMaxRise = Clamp(BraidMaxRise, 0, 100, 8);
             BraidSideFlowShare = Clamp(BraidSideFlowShare, 0.1, 0.8, 0.45);
-            BraidSinuosity = Clamp(BraidSinuosity, 1, 2, 1.15);
-            BraidBeltRatio = Clamp(BraidBeltRatio, 0, 10, 3);
-            BraidSpacing = Clamp(BraidSpacing, 0, 2000, 160);
+            BraidSinuosity = Clamp(BraidSinuosity, 1, 2, 1.1);
+            BraidBeltRatio = Clamp(BraidBeltRatio, 0, 10, 2.5);
+            BraidSpacing = Clamp(BraidSpacing, 0, 2000, 96);
+            BraidMinLength = Clamp(BraidMinLength, 32, 1000, 64);
+            BraidLengthWidths = Clamp(BraidLengthWidths, 2, 40, 8);
+            BraidLengthMultiplier = Clamp(BraidLengthMultiplier, 0.25, 3, 1.0);
+            BraidLinkChance = Clamp(BraidLinkChance, 0, 1, 0.5);
+            BraidLinksPerPair = Math.Clamp(BraidLinksPerPair, 0, 6);
+            DeltaLinksPerPair = Math.Clamp(DeltaLinksPerPair, 0, 6);
             BraidedApexReach = Clamp(BraidedApexReach, 0, 2, 0.6);
             DeltaBraidedShare = Clamp(DeltaBraidedShare, 0, 1, 0.333);
             FanChance = Clamp(FanChance, 0, 1, 0.5);
@@ -368,6 +388,7 @@ namespace RiverFeatures.Rivers
             BranchMinSpacing = Clamp(BranchMinSpacing, 0, 200, 32);
             RiverCharacterBankWidth = Clamp(RiverCharacterBankWidth, 0, 6, 3);
             RiverCharacterRockyBias = Clamp(RiverCharacterRockyBias, -1, 1, 0);
+            RiverCharacterBedCover = Clamp(RiverCharacterBedCover, 0, 1, 0.2);
         }
 
         public TraceOptions Traces() => new TraceOptions
@@ -387,13 +408,14 @@ namespace RiverFeatures.Rivers
                 Chance = chance, Spacing = BraidSpacing, MaxSlope = BraidFlatSlope,
                 SideFlowMin = Math.Max(0.1, BraidSideFlowShare - 0.15), SideFlowMax = Math.Min(0.8, BraidSideFlowShare + 0.15),
                 Sinuosity = BraidSinuosity, BeltRatio = BraidBeltRatio,
+                ReachMin = BraidMinLength, ReachWidths = BraidLengthWidths, ReachMultiplier = BraidLengthMultiplier, LinkChance = BraidLinkChance, LinksPerPair = BraidLinksPerPair,
             };
             if (delta)
             {
                 // 1.1.0-dev.18: delta reaches are short and close together: steeper splits, smaller bends, at most 2 side channels.
                 o.Clearance = Math.Max(8, DeltaArmGap * 0.75);
                 o.SplitDegrees = 35; o.BeltRatio = BraidBeltRatio * 0.6; o.MaxChannels = 2;
-                o.ReachMin = 80; o.ReachWidths = 10; o.LateralMin = 0.3; o.LateralMax = 0.6;
+                o.ReachMin = Math.Min(80, BraidMinLength); o.ReachWidths = Math.Min(10, BraidLengthWidths); o.LateralMin = 0.3; o.LateralMax = 0.6;
             }
             return o;
         }

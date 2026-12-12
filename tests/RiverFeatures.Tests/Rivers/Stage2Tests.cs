@@ -284,5 +284,19 @@ namespace RiverFeatures.Tests.Rivers
             Assert.Equal("delta", FeatureLog.Normalize(null));
             Assert.Equal("dry-river", FeatureLog.Normalize("Wadi "));
         }
+
+        [Fact]
+        public void Find_BraidPluralsAndSpellings_FindBraids()
+        {
+            // 1.1.0-dev.23: "/rffind braids" found nothing (braids are logged as "braid").
+            Assert.Equal("braid", FeatureLog.Normalize("braids"));
+            Assert.Equal("braid", FeatureLog.Normalize("Braided-Channels"));
+            Assert.Equal("rapids", FeatureLog.Normalize("rapid"));
+            Assert.Equal("delta-braided", FeatureLog.Normalize("braided-delta"));
+            Assert.True(FeatureLog.Matches("braid", FeatureLog.Normalize("braids")));
+            Assert.True(FeatureLog.Matches("delta-braided-sandy", FeatureLog.Normalize("braided-deltas")));
+            Assert.True(FeatureLog.Matches("delta-braided-sandy", "braided"));
+            Assert.False(FeatureLog.Matches("delta-braided-sandy", "braid"));
+        }
     }
 }

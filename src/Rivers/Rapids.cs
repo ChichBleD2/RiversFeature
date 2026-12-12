@@ -50,7 +50,7 @@ namespace RiverFeatures.Rivers
     /// Rapids (1.1). Rivers keeps every river's water at sea level (its terrain fills carved air below seaLevel only, the top
     /// block at seaLevel - 1), so a rapid cannot be a drop in the water surface. It is a stretch where the BED rises to just
     /// under the water (a shallow, stony riffle), on river nodes whose banks show steep ground (the river cuts through a
-    /// slope). The caller shallows the bed by capping Rivers' bank factor (DryChannels, band profile) and lays cobbles and
+    /// slope). The caller shallows the bed by capping Rivers' bank factor (DryChannels, band profile) and lays cracked rock and
     /// boulders in the terrain pass. Pure and deterministic.
     /// </summary>
     public static class Rapids
