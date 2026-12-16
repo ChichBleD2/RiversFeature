@@ -170,6 +170,8 @@ namespace RiverFeatures.Rivers
                 var o = cfg.BraidNet(braided ? 1.0 : cfg.BraidDeltaChance, delta: true);
                 var o0 = origin;
                 var ground = BraidGround(ShoreDepth(gt, model, o0), model, o0, cfg.DeltaMaxRise);
+                // 1.3.0-dev.2: a delta braid's side channel keeps its carved width on land (it rejoins its arm above the mouth).
+                o.CoastOk = InlandGuard(gt != null && gt.HasOcean ? ShoreDepth(gt, model, o0) : null, 0, CoastStat.DeltaBraid);
                 var slope = braided ? null : BraidSlope(model, o0);   // 1.1.0-dev.18: a Braided delta is flat by design (DeltaMaxRise checks its ground)
                 Func<List<P2>, float, double> clear = (pts, s) => BraidClearance(river, pts, s, riversMax);
 
@@ -258,6 +260,7 @@ namespace RiverFeatures.Rivers
                 var o0 = origin;
                 var shore = gt != null && gt.HasOcean ? ShoreDepth(gt, model, o0) : null;
                 var ground = BraidGround(shore, model, o0, cfg.BraidMaxRise);
+                o.CoastOk = InlandGuard(shore, cfg.CoastClearance, CoastStat.RiverBraid);   // 1.3.0-dev.2: CoastClearance off the open sea
                 var slope = BraidSlope(model, o0);
                 Func<List<P2>, float, double> clear = (pts, s) => BraidClearance(river, pts, s, riversMax);
                 var all = rv.Read(nodes);

@@ -52,7 +52,7 @@ namespace RiverFeatures.Rivers
 
         /// <summary>File layout version; files from 0.1.0 (version 0/1) get the new oxbow defaults where they still hold the old ones.</summary>
         public int ConfigVersion = 0; // a file without the key is from 0.1.0; Migrate() sets CurrentVersion
-        public const int CurrentVersion = 14;
+        public const int CurrentVersion = 16;
 
         /// <summary>Upgrades an older file in place; returns true when anything changed (the caller saves).</summary>
         public bool Migrate()
@@ -70,6 +70,8 @@ namespace RiverFeatures.Rivers
             // Version 13: the delta type split got its third weight; carving was "the rest" before, so an old file keeps its split.
             if (ConfigVersion < 13) DeltaCarvingShare = Math.Round(Math.Max(0, 1 - DeltaSmallShare - DeltaShallowShare), 3);
             // Version 14 (1.1.0-dev.16): the old braid tuning keys are gone (RemovedKeys); the new ones come with their defaults.
+            // Version 15 (1.3.0-dev.1) only adds the headwater lake keys (HeadwaterLake*), with their defaults.
+            // Version 16 (1.3.0-dev.2) only adds CoastClearance (open-sea protection), with its default.
             // Versions 3 to 12 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags, braid and fan tuning); no upgrade ever turns a feature on; their defaults come from the field initialisers.
             ConfigVersion = CurrentVersion;
             return true;
@@ -98,6 +100,39 @@ namespace RiverFeatures.Rivers
         /// <summary>Flow speed ramps from HeadwaterMinSpeed at a source to Rivers' full speed this many blocks downstream (0 = off).</summary>
         public double HeadwaterCalmBlocks = 800;
         public double HeadwaterMinSpeed = 0.25;
+
+        // ---- 1.3.0-dev.1: headwater lakes (HeadwaterLakes) ----
+        /// <summary>Headwater lakes: lakes planned at river source tips before Rivers carves (terrain-checked), so sources do not end in Rivers' narrow 1-block finger. On by default.</summary>
+        public bool HeadwaterLakesEnabled = true;
+        /// <summary>Headwater lakes: chance per eligible source tip (Rivers' own lakeChance roll still applies to the rest).</summary>
+        public double HeadwaterLakeChance = 0.3;
+        /// <summary>Headwater lakes: half-width range at the widest (Rivers' own source lakes: 50..75).</summary>
+        public float HeadwaterLakeMinSize = 24f;
+        public float HeadwaterLakeMaxSize = 48f;
+        /// <summary>Headwater lakes: highest estimated bank above the water around the lake (blocks).</summary>
+        public double HeadwaterLakeMaxRise = 12;
+        /// <summary>Headwater lakes: steepest estimated ground along the rim (blocks per block).</summary>
+        public double HeadwaterLakeMaxRimSlope = 0.35;
+        /// <summary>Headwater lakes: how far outside the lake the rim is checked (blocks); it must stand above the water all round (closed basin).</summary>
+        public double HeadwaterLakeRimMargin = 12;
+        /// <summary>Headwater lakes: hard cap per river.</summary>
+        public int HeadwaterLakesPerRiver = 6;
+        /// <summary>Headwater lakes: chance that a lake gets a second outlet arm (rejoins its river further down).</summary>
+        public double HeadwaterLakeDualChance = 0.15;
+        /// <summary>Second outlet: angle between the two outlets at the lake (degrees), least and most.</summary>
+        public double HeadwaterLakeArmMinSpread = 30;
+        public double HeadwaterLakeArmMaxSpread = 90;
+        /// <summary>Second outlet: where it rejoins the river, in blocks along the river from the lake, least and most.</summary>
+        public double HeadwaterLakeArmMinLength = 160;
+        public double HeadwaterLakeArmMaxLength = 640;
+        /// <summary>Second outlet: along its first this-many blocks it keeps the full gap from the first outlet.</summary>
+        public double HeadwaterLakeArmSeparation = 120;
+        /// <summary>Second outlet: least land between it and the first outlet, other channels and its lake (blocks).</summary>
+        public double HeadwaterLakeArmGap = 16;
+        /// <summary>1.3.0-dev.2: least land (blocks) between the open sea and every channel or lake River Features adds (headwater
+        /// lakes and their second outlets, river braids, oxbows, traces); delta arms may reach the sea only at their own river's
+        /// mouth and keep it along the way. 0 = only the carved channel itself must stay on land.</summary>
+        public double CoastClearance = 24;
 
         /// <summary>How much of the landform noise counts as ground: the estimate spans solid probability 0.5 +- 0.3 x this (1 = 0.2..0.8; higher = stricter).</summary>
         public double TerrainNoiseShare = 1;
@@ -331,6 +366,21 @@ namespace RiverFeatures.Rivers
             HeadwaterBankMargin = Clamp(HeadwaterBankMargin, 0, 64, 10);
             HeadwaterCalmBlocks = Clamp(HeadwaterCalmBlocks, 0, 5000, 800);
             HeadwaterMinSpeed = Clamp(HeadwaterMinSpeed, 0.05, 1.0, 0.25);
+            HeadwaterLakeChance = Clamp(HeadwaterLakeChance, 0, 1, 0.3);
+            HeadwaterLakeMinSize = (float)Clamp(HeadwaterLakeMinSize, 8, 75, 24);
+            HeadwaterLakeMaxSize = (float)Clamp(HeadwaterLakeMaxSize, HeadwaterLakeMinSize, 75, 48);
+            HeadwaterLakeMaxRise = Clamp(HeadwaterLakeMaxRise, 0, 200, 12);
+            HeadwaterLakeMaxRimSlope = Clamp(HeadwaterLakeMaxRimSlope, 0.01, 4, 0.35);
+            HeadwaterLakeRimMargin = Clamp(HeadwaterLakeRimMargin, 2, 64, 12);
+            HeadwaterLakesPerRiver = Math.Clamp(HeadwaterLakesPerRiver, 0, 32);
+            HeadwaterLakeDualChance = Clamp(HeadwaterLakeDualChance, 0, 1, 0.15);
+            HeadwaterLakeArmMinSpread = Clamp(HeadwaterLakeArmMinSpread, 15, 150, 30);
+            HeadwaterLakeArmMaxSpread = Clamp(HeadwaterLakeArmMaxSpread, HeadwaterLakeArmMinSpread, 150, 90);
+            HeadwaterLakeArmMinLength = Clamp(HeadwaterLakeArmMinLength, 64, 2000, 160);
+            HeadwaterLakeArmMaxLength = Clamp(HeadwaterLakeArmMaxLength, HeadwaterLakeArmMinLength, 2000, 640);
+            HeadwaterLakeArmSeparation = Clamp(HeadwaterLakeArmSeparation, 0, 1000, 120);
+            HeadwaterLakeArmGap = Clamp(HeadwaterLakeArmGap, 4, 96, 16);
+            CoastClearance = Clamp(CoastClearance, 0, 200, 24);
             TerrainNoiseShare = Clamp(TerrainNoiseShare, 0, 1, 1);
             DeltaMaxRise = Clamp(DeltaMaxRise, 0, 200, 6);
             DeltaArmGap = Clamp(DeltaArmGap, 0, 64, 16);
@@ -451,6 +501,17 @@ namespace RiverFeatures.Rivers
             double bs = b / (raw + b), rest = 1 - bs;
             return (s * rest, h * rest, c * rest, bs);
         }
+
+        /// <summary>1.3.0-dev.1: headwater lake options with the tunable keys applied (the rest keep HeadwaterLakeOptions' defaults).</summary>
+        public HeadwaterLakeOptions HeadwaterLakes() => new HeadwaterLakeOptions
+        {
+            Chance = HeadwaterLakesEnabled ? HeadwaterLakeChance : 0, MinSize = HeadwaterLakeMinSize, MaxSize = HeadwaterLakeMaxSize,
+            MaxRise = HeadwaterLakeMaxRise, MaxRimSlope = HeadwaterLakeMaxRimSlope, RimMargin = HeadwaterLakeRimMargin,
+            ShoreDepth = DeltaShoreDepth, Clearance = LakeRiverClearance, MaxPerRiver = HeadwaterLakesPerRiver,
+            DualChance = HeadwaterLakeDualChance, MinSpread = HeadwaterLakeArmMinSpread, MaxSpread = HeadwaterLakeArmMaxSpread,
+            ArmMinLength = HeadwaterLakeArmMinLength, ArmMaxLength = HeadwaterLakeArmMaxLength,
+            SeparationBlocks = HeadwaterLakeArmSeparation, ArmGap = HeadwaterLakeArmGap,
+        };
 
         /// <summary>Rapid options with the tunable keys applied (the rest keep RapidOptions' defaults).</summary>
         public RapidOptions Rapids() => new RapidOptions

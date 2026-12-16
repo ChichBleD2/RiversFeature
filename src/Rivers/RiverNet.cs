@@ -52,7 +52,7 @@ namespace RiverFeatures.Rivers
 
     /// <summary>1.1.0-dev.16 diagnostics: what became of a river mouth in CoastDelta (per mouth: one of TooNarrow, Chance, NoCoast,
     /// StemTooShort, NoArmFits, Planned; per arm tried: ArmNoSea, ArmCrowded, ArmTooHigh). The caller adds Outside and Kept.</summary>
-    public enum DeltaOutcome { TooNarrow, Chance, NoCoast, StemTooShort, ArmNoSea, ArmCrowded, ArmTooHigh, ArmCrossesRiver, NoArmFits, BraidedRetry, Planned, Outside, Kept }
+    public enum DeltaOutcome { TooNarrow, Chance, NoCoast, StemTooShort, ArmNoSea, ArmCrowded, ArmTooHigh, ArmCrossesRiver, ArmCoast, NoArmFits, BraidedRetry, Planned, Outside, Kept }
 
     /// <summary>A delta distributary to add, fork to sea: Start = downstream (seaward) end, End = the fork.</summary>
     public readonly record struct Channel(P2 Start, P2 End, float Size, DeltaKind Kind = DeltaKind.Carving, float Speed = 1f);
@@ -281,15 +281,15 @@ namespace RiverFeatures.Rivers
         public static List<Channel> CoastDelta(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth, float riversMaxSize, DeltaOptions o,
             Func<P2, double> ocean, double threshold, Func<List<P2>, bool> tooHigh, Func<int, double> rnd, out P2 apexOut, out int rolled,
             out float stemSize, double overshoot = 24, double scale = 1.0, double branching = 0.5, Action<DeltaOutcome> why = null,
-            Func<List<P2>, float, bool> crosses = null)
+            Func<List<P2>, float, bool> crosses = null, Func<List<P2>, float, P2, bool> coastOk = null)
         {
             // 1.1.0-dev.16: a Braided delta's apex sits BraidedApexFactor further up, where the ground is often higher; when
             // no arm fits there it is tried again at the usual apex distance (its braided stretch still runs on up the stem).
-            var list = CoastDeltaAt(nodes, h, mouth, riversMaxSize, o, ocean, threshold, tooHigh, rnd, out apexOut, out rolled, out stemSize, overshoot, scale, branching, why, BraidedApexFactor, crosses);
+            var list = CoastDeltaAt(nodes, h, mouth, riversMaxSize, o, ocean, threshold, tooHigh, rnd, out apexOut, out rolled, out stemSize, overshoot, scale, branching, why, BraidedApexFactor, crosses, coastOk);
             if (list.Count == 0 && rolled > 0 && RollKind(o, rnd(4)) == DeltaKind.Braided)
             {
                 why?.Invoke(DeltaOutcome.BraidedRetry);
-                list = CoastDeltaAt(nodes, h, mouth, riversMaxSize, o, ocean, threshold, tooHigh, rnd, out apexOut, out rolled, out stemSize, overshoot, scale, branching, why, 1.0, crosses);
+                list = CoastDeltaAt(nodes, h, mouth, riversMaxSize, o, ocean, threshold, tooHigh, rnd, out apexOut, out rolled, out stemSize, overshoot, scale, branching, why, 1.0, crosses, coastOk);
             }
             return list;
         }
@@ -297,7 +297,7 @@ namespace RiverFeatures.Rivers
         static List<Channel> CoastDeltaAt(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth, float riversMaxSize, DeltaOptions o,
             Func<P2, double> ocean, double threshold, Func<List<P2>, bool> tooHigh, Func<int, double> rnd, out P2 apexOut, out int rolled,
             out float stemSize, double overshoot, double scale, double branching, Action<DeltaOutcome> why, double braidedApex,
-            Func<List<P2>, float, bool> crosses = null)
+            Func<List<P2>, float, bool> crosses = null, Func<List<P2>, float, P2, bool> coastOk = null)
         {
             apexOut = default; rolled = 0;
             stemSize = mouth >= 0 && mouth < nodes.Count ? nodes[mouth].StartSize : 0;
@@ -421,6 +421,9 @@ namespace RiverFeatures.Rivers
                         if (tooHigh != null && tooHigh(pts)) { why?.Invoke(DeltaOutcome.ArmTooHigh); continue; }
                         // 1.1.0-dev.20 (-4399,30793): an arm must not cut across another river or one of this river's own tributaries.
                         if (crosses != null && crosses(pts, armSize)) { why?.Invoke(DeltaOutcome.ArmCrossesRiver); continue; }
+                        // 1.3.0-dev.2: an arm reaches the open sea only at its own river's mouth, never along a coastal strip or
+                        // behind a promontory (CoastGuard.DeltaArm).
+                        if (coastOk != null && !coastOk(pts, armSize, coast.Value)) { why?.Invoke(DeltaOutcome.ArmCoast); continue; }
                         // 1.1.0-dev.18: Braided arms carry unequal flow, so their widths vary (1.1.0-dev.24: 0.75..1 x, was 0.55..1; never wider than checked).
                         float sz = kind == DeltaKind.Braided ? Math.Max(o.MinBranchSize * 0.5f, armSize * (float)(0.75 + 0.25 * rnd(40 + list.Count))) : armSize;
                         list.Add(new Channel(end, apex.Value, sz, kind, speed));
@@ -1043,6 +1046,42 @@ namespace RiverFeatures.Rivers
             int total = 0;
             foreach (int i in TopDown(nodes, h.Children)) if (!nodes[i].IsLake && RootOf(nodes, i) == mouth) total++;
             return new Stem(nodes[mouth].Start, nodes[last].End, len, count, total);
+        }
+
+        /// <summary>1.3.0-dev.3: the size of one whole river tree, for /rffind river area / width / largest / smallest.</summary>
+        /// <param name="Area">Carved channel area in blocks² (1 block = 1 m): every river node's length x its mean full width
+        /// (Rivers' size is a half-width, so width = StartSize + EndSize on average); source lakes are not included.</param>
+        /// <param name="MaxWidth">Widest channel in blocks (2 x the largest node size).</param>
+        /// <param name="Tributaries">Branches that join another line of the tree (every node that is not its parent's main child).</param>
+        /// <param name="Lakes">Lake nodes in the tree (Rivers' and River Features' source lakes).</param>
+        /// <param name="StemPoints">The main stem from the mouth up to its source, one point per node end.</param>
+        public readonly record struct TreeSize(double Area, float MaxWidth, int Tributaries, int Lakes, List<P2> StemPoints);
+
+        /// <summary>
+        /// Measures the river tree rooted at <paramref name="mouth"/> (see <see cref="TreeSize"/>). <paramref name="length"/>
+        /// gives a node's carved length (Rivers' jittered line; null or a bad value = the straight node line). Null for a
+        /// lake or an invalid index. Guards against cycles. Pure.
+        /// </summary>
+        public static TreeSize? MeasureTree(IReadOnlyList<NetNode> nodes, Hierarchy h, int mouth, Func<int, double> length = null)
+        {
+            if (nodes == null || h == null || mouth < 0 || mouth >= nodes.Count || nodes[mouth].IsLake) return null;
+            double area = 0; float maxW = 0; int trib = 0, lakes = 0;
+            for (int i = 0; i < nodes.Count; i++)
+            {
+                if (RootOf(nodes, i) != mouth) continue;
+                var n = nodes[i];
+                if (n.IsLake) { lakes++; continue; }
+                double len = length != null ? length(i) : double.NaN;
+                if (double.IsNaN(len) || double.IsInfinity(len) || len < 0) len = n.Length;
+                area += len * (Math.Max(0, n.StartSize) + Math.Max(0, n.EndSize));
+                maxW = Math.Max(maxW, 2 * Math.Max(n.StartSize, n.EndSize));
+                int p = n.Parent;
+                if (p >= 0 && p < nodes.Count && h.MainChild != null && p < h.MainChild.Length && h.MainChild[p] != i) trib++;
+            }
+            var stem = new List<P2> { nodes[mouth].Start };
+            var seen = new HashSet<int>();
+            for (int i = mouth; i >= 0 && i < nodes.Count && !nodes[i].IsLake && seen.Add(i); i = h.MainChild[i]) stem.Add(nodes[i].End);
+            return new TreeSize(area, maxW, trib, lakes, stem);
         }
 
         static int RootOf(IReadOnlyList<NetNode> nodes, int i)

@@ -58,6 +58,10 @@ namespace RiverFeatures
                 case "river-dry": case "dryriver": case "wadi": return "dry-river";
                 case "lakes": return "lake";
                 case "source-lake": case "sourcelake": return "lake-source";
+                // 1.3.0-dev.1: headwater lakes ("lake-headwater-<shape>", "-dual" with a second outlet) and plain source tips.
+                case "headwater": case "headwaters": case "headwater-lake": case "headwater-lakes": case "headwaterlake": return "lake-headwater";
+                case "dual": case "dual-outlet": case "dual-outlets": case "headwater-dual": return "lake-headwater-dual";
+                case "source-tips": case "sourcetip": case "tip": case "tips": return "source-tip";
                 case "deltas": return "delta";
                 case "traces": case "past": return "trace";
                 case "oxbows": return "oxbow";
@@ -80,7 +84,7 @@ namespace RiverFeatures
             return groups.Count == 0 ? "nothing logged yet" : string.Join(", ", groups);
         }
 
-        const string KindsHelp = "river [all] [minBlocks] [maxBlocks] (by main-stem length, rivers within 24000 blocks of you; no numbers = the longest; all = the whole session), lake (source lakes; plain lakes are deferred in 1.0.0), lake-source (-oval, -finger, -winding, -lobed, -teardrop), delta (shape: small, carving, shallow, braided; look: sandy, marshy, overgrown, dry, intermittent, rocky; e.g. delta-marshy, delta-shallow-dry), oxbow, oxbow-dry, dry-river, trace (-channel, -backwater, -pocket), swamp, braid, rapids, fan, river-sandy, river-mixed and river-rocky (1.1, experimental, only when enabled); '/rffind kinds' lists what was logged";
+        const string KindsHelp = "river [all] [minBlocks] [maxBlocks] (by main-stem length, rivers within 24000 blocks of you; no numbers = the longest; all = the whole session), river [all] area <min> [max] (whole-river channel area in blocks², e.g. 250k or 1.5m), river [all] width <min> [max] (widest channel in blocks), river largest | smallest (by area), river help, lake (source lakes; plain lakes are deferred in 1.0.0), lake-source (-oval, -finger, -winding, -lobed, -teardrop), headwater (headwater lakes; dual = only those with a second outlet), source-tip (sources left as Rivers' plain tip that tapers to 1 block; source-tip-trimmed = cut back on steep ground, ends blunt), delta (shape: small, carving, shallow, braided; look: sandy, marshy, overgrown, dry, intermittent, rocky; e.g. delta-marshy, delta-shallow-dry), oxbow, oxbow-dry, dry-river, trace (-channel, -backwater, -pocket), swamp, braid, rapids, fan, river-sandy, river-mixed and river-rocky (1.1, experimental, only when enabled); '/rffind kinds' lists what was logged";
         /// <summary>
         /// 1.1.0-dev.12: the /rffind reply when nothing of <paramref name="kind"/> was logged. For braids it says why when they
         /// are off (BraidsEnabled false in the config file): no braid is made or logged until it is switched on. Pure.
@@ -98,10 +102,10 @@ namespace RiverFeatures
         public static void Register(ICoreServerAPI api)
         {
             api.ChatCommands.Create("rffind")
-                .WithDescription("River Features: the nearest source lakes, deltas (by shape or look), oxbows, dry rivers, traces of the past or swamps placed this session; '/rffind river [min] [max]' finds rivers by main-stem length. '/rffind kinds' lists the kinds logged.")
+                .WithDescription("River Features: the nearest source lakes, deltas (by shape or look), oxbows, dry rivers, traces of the past or swamps placed this session; '/rffind river [min] [max]' finds rivers by main-stem length, '/rffind river area|width <min> [max]' and '/rffind river largest|smallest' by size (area in blocks², width in blocks). '/rffind kinds' lists the kinds logged.")
                 .RequiresPrivilege(Privilege.controlserver)
                 .RequiresPlayer()
-                .WithArgs(api.ChatCommands.Parsers.OptionalWord("kind"), api.ChatCommands.Parsers.OptionalWord("min"), api.ChatCommands.Parsers.OptionalWord("max"), api.ChatCommands.Parsers.OptionalWord("extra"))
+                .WithArgs(api.ChatCommands.Parsers.OptionalWord("kind"), api.ChatCommands.Parsers.OptionalWord("min"), api.ChatCommands.Parsers.OptionalWord("max"), api.ChatCommands.Parsers.OptionalWord("extra"), api.ChatCommands.Parsers.OptionalWord("more"))
                 .HandleWith(args =>
                 {
                     try
@@ -113,11 +117,25 @@ namespace RiverFeatures
                         {
                             // /rffind river [min] [max]: rivers by main-stem length (blocks), longest first or nearest in range.
                             // Rivers near the player by default; '/rffind river all [min] [max]' covers the whole session.
-                            string a1 = args[1] as string, a2 = args[2] as string;
-                            bool everywhere = string.Equals(a1?.Trim(), "all", StringComparison.OrdinalIgnoreCase);
-                            if (everywhere) { a1 = a2; a2 = args[3] as string; }
+                            var words = new System.Collections.Generic.List<string>();
+                            for (int k = 1; k <= 4; k++) if (args[k] is string w && !string.IsNullOrWhiteSpace(w)) words.Add(w.Trim());
+                            bool everywhere = words.Count > 0 && string.Equals(words[0], "all", StringComparison.OrdinalIgnoreCase);
+                            if (everywhere) words.RemoveAt(0);
+                            string a1 = words.Count > 0 ? words[0] : null, a2 = words.Count > 1 ? words[1] : null;
+                            if (a1 != null && (a1.Equals("help", StringComparison.OrdinalIgnoreCase) || a1 == "?")) return TextCommandResult.Success(RiverLog.Usage);
+                            // 1.3.0-dev.3: rivers by size (area in blocks², widest channel in blocks, largest / smallest by area).
+                            var sq = RiverLog.ParseSizeQuery(a1);
+                            if (sq != null)
+                            {
+                                long? smin = null, smax = null;
+                                if ((sq == RiverLog.SizeQuery.Area || sq == RiverLog.SizeQuery.Width)
+                                    && !RiverLog.TryParseSizeRange(a2, words.Count > 2 ? words[2] : null, out smin, out smax, out string serr))
+                                    return TextCommandResult.Error(serr + ".\n" + RiverLog.Usage);
+                                return TextCommandResult.Success(RiverLog.SizeReply(RiverLog.All(), sq.Value, smin, smax, at.X, at.Z,
+                                    api.WorldManager.MapSizeX / 2, api.WorldManager.MapSizeZ / 2, everywhere));
+                            }
                             if (!RiverLog.TryParseRange(a1, a2, out int? min, out int? max, out string err))
-                                return TextCommandResult.Error("Usage: /rffind river [all] [minBlocks] [maxBlocks], e.g. /rffind river 8000 or /rffind river 5000 9000: " + err + ".");
+                                return TextCommandResult.Error(err + ".\n" + RiverLog.Usage);
                             return TextCommandResult.Success(RiverLog.Reply(RiverLog.All(), min, max, at.X, at.Z,
                                 api.WorldManager.MapSizeX / 2, api.WorldManager.MapSizeZ / 2, everywhere));
                         }

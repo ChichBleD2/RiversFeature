@@ -11,6 +11,8 @@ namespace RiverFeatures.Rivers
     {
         /// <summary>Chance per slot along a reach (a slot is one braid's length plus Spacing).</summary>
         public double Chance = 0.5;
+        /// <summary>1.3.0-dev.2: open-sea guard per side channel (points, widest half-width); null = no sea test (CoastGuard).</summary>
+        public Func<List<P2>, float, bool> CoastOk;
         /// <summary>Blocks of parent channel kept free between two braids on the same line (no count cap: long reaches get more).</summary>
         public double Spacing = 160;
         /// <summary>Side channels per braid (the parent channel is not counted; it keeps its own width).</summary>
@@ -58,7 +60,7 @@ namespace RiverFeatures.Rivers
     public sealed class BraidNetStats
     {
         /// <summary>Ordered: a later reason means the attempt got further through the checks.</summary>
-        public enum Reason { Chance, Dry, Short, Narrow, Slope, Room, Bend, Heading, OwnGap, ChannelGap, OtherGap, Ground, Clearance, Outside, Placed }
+        public enum Reason { Chance, Dry, Short, Narrow, Slope, Room, Bend, Heading, OwnGap, ChannelGap, OtherGap, Ground, Coast, Clearance, Outside, Placed }
         public static readonly int Count = Enum.GetValues(typeof(Reason)).Length;
         readonly long[] counts = new long[Count];
 
@@ -488,6 +490,12 @@ namespace RiverFeatures.Rivers
                 }
             }
             foreach (var c in chans) if (groundOk != null && !groundOk(c.Points)) return BraidNetStats.Reason.Ground;
+            if (o.CoastOk != null)
+                foreach (var c in chans)
+                {
+                    float wc = 0; foreach (var w in c.HalfWidths) wc = Math.Max(wc, w);
+                    if (!o.CoastOk(c.Points, wc)) return BraidNetStats.Reason.Coast;
+                }
             foreach (var c in chans)
             {
                 float wj = 0; foreach (var w in c.HalfWidths) wj = Math.Max(wj, w);

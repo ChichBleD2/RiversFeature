@@ -180,9 +180,10 @@ namespace RiverFeatures
         /// <summary>Section of a rivers-file key on the page (by name, so new keys of a known family land in the right place).</summary>
         public static string RiversGroup(string name)
         {
-            if (name == "Enabled" || name.StartsWith("MaxRiver") || name == "MaxNodesPerRiver") return "River network";
+            if (name == "Enabled" || name.StartsWith("MaxRiver") || name == "MaxNodesPerRiver" || name == "CoastClearance") return "River network";
             if (name.StartsWith("Tributary") || name == "BranchMinSpacing") return "Tributaries";
             if (name.Contains("SourceLake") || name == "LakeRiverClearance") return "Source lakes";
+            if (name.StartsWith("HeadwaterLake")) return "Headwater lakes";
             if (name.StartsWith("Delta") || name.StartsWith("ShallowDelta") || name.StartsWith("Mouth") || name == "ClimateInfluence") return DeltaGroup;
             if (name.StartsWith("Oxbow") || name.StartsWith("Trace") || name == "DryOxbowShare") return "Oxbows and traces";
             if (name.StartsWith("Dry")) return "Dry rivers";

@@ -18,7 +18,7 @@ namespace RiverFeatures.Rivers
         public Type TRiver, TNode, TSegment, TRegion, TConfig, TRequest;
         public FieldInfo RiverNodes, NodeStart, NodeEnd, NodeParent, NodeStartSize, NodeEndSize, NodeEndFlag, NodeIsLake, NodeSpeed, NodeSegments;
         public FieldInfo SegParent, SegChildren, SegParentInvalid;
-        public FieldInfo RegionConfig, CfgMaxNodes, CfgMinNodes, CfgMinLength, CfgLengthVariation, CfgMaxSize, CfgLakeChance;
+        public FieldInfo RegionConfig, CfgMaxNodes, CfgMinNodes, CfgMinLength, CfgLengthVariation, CfgMaxSize, CfgLakeChance, CfgMinSize;
         public FieldInfo ReqStage, ReqStartPos, ReqRiver;
         public PropertyInfo CfgLoaded, CfgRegionSize;
         public ConstructorInfo NodeCtor, SegCtor;
@@ -58,6 +58,7 @@ namespace RiverFeatures.Rivers
             a.CfgMaxSize = Need(a.TConfig.GetField("maxSize", I), "RiverConfig.maxSize");
             a.CfgLakeChance = a.TConfig.GetField("lakeChance", I); // optional: source lakes (null = setting unavailable)
             a.CfgMinNodes = a.TConfig.GetField("minNodes", I);     // optional: the floor for maxNodes (Rivers drops rivers with fewer nodes)
+            a.CfgMinSize = a.TConfig.GetField("minSize", I);       // optional: AddLake widens the source tip to minSize / 2 (headwater lakes do the same)
             a.CfgLoaded = Need(a.TConfig.GetProperty("Loaded", S), "RiverConfig.Loaded");
             a.CfgRegionSize = Need(a.TConfig.GetProperty("RegionSize", I), "RiverConfig.RegionSize");
             a.ReqStage = Need(a.TRequest.GetField("stage", I), "GenerationRequest.stage");
@@ -235,6 +236,43 @@ namespace RiverFeatures.Rivers
             return n;
         }
 
+        /// <summary>
+        /// 1.3.0-dev.1 headwater lakes: a source lake node built exactly as Rivers' RiverRegion.AddLake builds one (read from
+        /// Rivers 5.0.2: a node from the tip's endPos with parentNode NULL, one segment whose parent is the tip's LAST segment
+        /// with parentInvalid = true, the tip's last segment lists it as a child and gets parentInvalid = false, speed 0,
+        /// isLake, appended to river.nodes), but without drawing from the region's random generator, and with the tip's end
+        /// width set by the caller. The tip's end flag is cleared so Rivers' own lakeChance roll adds no second lake there.
+        /// Returns the lake node (reshape it with <see cref="ReshapeLake"/>).
+        /// </summary>
+        public object AddSourceLake(object river, object tip, P2 end, float startSize, float endSize, long seed)
+        {
+            var tipSegs = (Array)NodeSegments.GetValue(tip);
+            if (tipSegs == null || tipSegs.Length == 0) return null;
+            var last = tipSegs.GetValue(tipSegs.Length - 1);
+            if (last == null) return null;
+            var start = (Vector2d)NodeEnd.GetValue(tip);
+            var rand = new LCGRandom(seed);
+            rand.InitPositionSeed((int)start.X, (int)start.Y);
+            var segs = Array.CreateInstance(TSegment, 1);
+            var node = NodeCtor.Invoke(new object[] { start, V(end), river, null, rand, segs });
+            var seg = SegCtor.Invoke(new object[] { start, V(end), node });
+            SegParent.SetValue(seg, last);
+            SegParentInvalid.SetValue(seg, true);
+            segs.SetValue(seg, 0);
+            NodeStartSize.SetValue(node, startSize);
+            NodeEndSize.SetValue(node, endSize);
+            NodeIsLake.SetValue(node, true);
+            NodeSpeed.SetValue(node, 0f);
+            NodeEndFlag.SetValue(node, false);   // Rivers' lake roll runs after this and would otherwise treat the lake as a source
+            // Commit: link into the tip and the river (plain field writes and list operations only).
+            ((IList)SegChildren.GetValue(last)).Add(seg);
+            SegParentInvalid.SetValue(last, false);
+            NodeEndSize.SetValue(tip, startSize);
+            NodeEndFlag.SetValue(tip, false);
+            Nodes(river).Add(node);
+            return node;
+        }
+
         /// <summary>RiverRegion.rivers (the region's rivers generated so far); optional.</summary>
         public FieldInfo RegionRivers;
         FieldInfo segStart, segEnd;
@@ -244,7 +282,8 @@ namespace RiverFeatures.Rivers
         /// (and this river) within <paramref name="reach"/> of the start, except the lake node itself. Segments of this river
         /// are marked Own: LakeShapes.Clearance exempts them only at the join; other rivers are never exempt.
         /// </summary>
-        public List<LakeShapes.Obstacle> ObstaclesNear(object region, object river, object lake, P2 start, double reach, float unsizedWidth, bool lakesOnly = false)
+        public List<LakeShapes.Obstacle> ObstaclesNear(object region, object river, object lake, P2 start, double reach, float unsizedWidth, bool lakesOnly = false,
+            ICollection<object> skip = null)
         {
             var list = new List<LakeShapes.Obstacle>();
             segStart ??= TSegment.GetField("startPos", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
@@ -259,6 +298,7 @@ namespace RiverFeatures.Rivers
                 foreach (var n in Nodes(r))
                 {
                     if (ReferenceEquals(n, lake)) continue;
+                    if (skip != null && skip.Contains(n)) continue;
                     if (lakesOnly && !(bool)NodeIsLake.GetValue(n)) continue;
                     var a = P((Vector2d)NodeStart.GetValue(n)); var b = P((Vector2d)NodeEnd.GetValue(n));
                     if (Math.Min(a.X, b.X) > start.X + box || Math.Max(a.X, b.X) < start.X - box

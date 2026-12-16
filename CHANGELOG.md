@@ -1,5 +1,110 @@
 # Changelog
 
+## 1.3.0 (2026-12-16)
+
+### Added
+
+- **Headwater lakes** (`HeadwaterLakesEnabled`, on by default): about 30 % of river sources (`HeadwaterLakeChance`)
+  start in a lake (oval, finger, winding or lobed, 24..48 blocks) instead of a thin, crooked finger. Built in memory
+  before carving, only on low ground with a closed rim, clear of other channels and lakes. Works with and without
+  Watersheds (the lakes are wide enough for Watersheds' streams to drain into them).
+- **Second outlets** (`HeadwaterLakeDualChance`, 0.15): some headwater lakes get a second arm that leaves the lake on
+  its other side, follows the valley and rejoins the same river 160..640 blocks downstream (Rivers' network is a tree,
+  so the arm cannot become a separate river). It keeps a full gap from the first outlet over its first 120 blocks,
+  crosses no river, tributary or lake, and has capped turns, ramps and rejoin angle.
+- **Open-sea protection** (`CoastClearance`, 24 blocks): headwater lakes, second outlets, river braids, oxbows and
+  traces keep this much land from the open sea, so none starts in the sea, runs into it or cuts through a coastal strip
+  or peninsula. Delta arms reach the sea only at their own river's mouth, never along a narrow strip or behind a
+  promontory. Inland rivers and lakes never count as sea.
+- **River search by size:** `/rffind river area <min> [max]` (whole-river carved channel area in blocks², e.g. `250k`
+  or `1.5m`), `/rffind river width <min> [max]` (widest channel in blocks), `/rffind river largest | smallest`, with
+  `all` for the whole session and `/rffind river help`. Each line gives distance and direction to the nearest point of
+  the main stem.
+- `/rffind headwater`, `/rffind dual` and `/rffind source-tip` (sources left as Rivers' plain tip).
+- Config keys `HeadwaterLakeChance`, `HeadwaterLakeMinSize`, `HeadwaterLakeMaxSize`, `HeadwaterLakeMaxRise`,
+  `HeadwaterLakeMaxRimSlope`, `HeadwaterLakeRimMargin`, `HeadwaterLakesPerRiver`, `HeadwaterLakeDualChance`,
+  `HeadwaterLakeArmMinSpread`, `HeadwaterLakeArmMaxSpread`, `HeadwaterLakeArmMinLength`, `HeadwaterLakeArmMaxLength`,
+  `HeadwaterLakeArmSeparation`, `HeadwaterLakeArmGap` and `CoastClearance` (config version 16; existing files get them
+  with their defaults), with Config lib tooltips.
+- Shutdown log lines `1.3 headwater lakes` and `1.3 coast guard`, counting every attempt by outcome.
+
+### Changed
+
+- A source tip that gets a headwater lake keeps at least half of Rivers' `minSize` up to the lake instead of tapering
+  to 1 block. Rivers' own `lakeChance` roll still applies to the other tips.
+
+### Fixed
+
+- Braid side channels, oxbows and traces could be carved right beside the sea (only their centre line was checked).
+
+### Notes
+
+- Why some sources end in thin fingers: Rivers narrows every source tip to a width of about 1 block and adds a lake only
+  on its `lakeChance` roll; with sinuous Rivers settings that tip zigzags. Headwater lakes are the fix. See
+  [docs/HEADWATER_LAKES.md](docs/HEADWATER_LAKES.md).
+- New chunks only: existing chunks keep their rivers, so a seam can appear where old and new chunks meet.
+
+### Development notes (1.3.0 was built as 1.3.0-dev.1 to 1.3.0-dev.3)
+
+#### 1.3.0-dev.3 (2026-12-16)
+
+##### Added
+
+- `/rffind river area <min> [max]`: rivers whose whole carved channel area (main stem and every tributary, source lakes
+  not counted) is in range, in blocks² (1 block = 1 m; numbers may end in k or m, e.g. 250k or 1.5m), nearest first.
+- `/rffind river width <min> [max]`: rivers whose widest channel is in range, in blocks.
+- `/rffind river largest` and `/rffind river smallest`: rivers by area. Every size query takes `all` (e.g.
+  `/rffind river all largest`) to search the whole session instead of 24000 blocks around you.
+- Each line gives the area (blocks² and km²), main-stem length, widest channel, tributaries, distance and compass
+  direction to the nearest point of the main stem, that point and the mouth. `/rffind river help` lists the syntax.
+
+#### 1.3.0-dev.2 (2026-12-15)
+
+##### Added
+
+- Open-sea protection, `CoastClearance` (default 24 blocks, config version 16): every lake and channel River Features
+  adds (headwater lakes and their second outlets, river braids, oxbows, traces) keeps this much land between itself and
+  the open sea, so none can start in the sea, run out into it or cut through a coastal strip or peninsula. The sea is
+  the ocean map (Rivers', or the one Watersheds writes) less the estimated ground rise, so inland rivers, oxbows and
+  headwater lakes never count as sea.
+- Delta arms reach the sea only at their own river's mouth: an arm that runs beside open water before its mouth, or
+  reaches the sea behind a promontory, is dropped (`ArmCoast` in the river mouth outcomes).
+- Shutdown log line `1.3 coast guard` with every refused attempt by feature.
+
+##### Fixed
+
+- A headwater lake's second outlet could rejoin its river at the river's mouth and cut through the coast into the sea
+  (seen at -4082, -283). It now rejoins above the point where the river comes within `CoastClearance` of the sea.
+- Braid side channels, oxbows and traces could be carved right next to the sea; only their centre line was checked.
+
+#### 1.3.0-dev.1 (2026-12-15)
+
+##### Added
+
+- Headwater lakes (`HeadwaterLakesEnabled`, default on): a lake on a river's source tip, built in memory before
+  carving, so a river starts in a lake instead of a thin crooked finger. Varied shapes (oval, finger, winding, lobed),
+  only on low ground with a closed rim (`HeadwaterLakeMaxRise`, `HeadwaterLakeMaxRimSlope`, `HeadwaterLakeRimMargin`),
+  clear of other channels and lakes. Works with and without Watersheds (lakes are at least 24 wide, above Watersheds'
+  10-block stream drain width, so its streams can drain into them).
+- Optional second outlet (`HeadwaterLakeDualChance`, default 0.15): an arm that leaves the lake on its other flank,
+  follows the river's valley and rejoins the same river 160..640 blocks downstream. Guards: spread 30..90 degrees,
+  full separation from the first outlet over the first 120 blocks, no crossing of rivers, tributaries or lakes, low
+  ground only, ramps of at most 35 degrees, a rejoin within 40 degrees of the river, at most 30 degrees per turn,
+  160 points and 6 attempts per lake.
+- Config keys `HeadwaterLakeChance`, `HeadwaterLakeMinSize`, `HeadwaterLakeMaxSize`, `HeadwaterLakeMaxRise`,
+  `HeadwaterLakeMaxRimSlope`, `HeadwaterLakeRimMargin`, `HeadwaterLakesPerRiver`, `HeadwaterLakeDualChance`,
+  `HeadwaterLakeArmMinSpread`, `HeadwaterLakeArmMaxSpread`, `HeadwaterLakeArmMinLength`, `HeadwaterLakeArmMaxLength`,
+  `HeadwaterLakeArmSeparation`, `HeadwaterLakeArmGap` (config version 15), with ConfigLib tooltips in their own group.
+- `/rffind headwater`, `/rffind dual` and `/rffind source-tip` (source tips left without a lake; `source-tip-trimmed`
+  for tips cut back by `HeadwaterMaxRise`).
+- Shutdown log line `1.3 headwater lakes` with every tip and second-outlet attempt counted by outcome.
+
+##### Changed
+
+- A source tip that gets a headwater lake keeps at least half of Rivers' `minSize` up to the lake instead of tapering
+  to 1 block; Rivers' own `lakeChance` roll is skipped on that tip and still applies to the others.
+- New chunks only: existing chunks keep their rivers, so a seam can appear where old and new chunks meet.
+
 ## 1.2.0 (2026-12-12)
 
 ### Added
