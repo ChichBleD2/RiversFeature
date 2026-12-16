@@ -4,7 +4,7 @@ using System.Collections.Generic;
 namespace RiverFeatures.Rivers
 {
     /// <summary>
-    /// 1.3.0-dev.2: open-sea protection for every channel and lake River Features adds (headwater lakes and their second
+    /// 1.2.5: open-sea protection for every channel and lake River Features adds (headwater lakes and their second
     /// outlets, braid side channels, oxbows, traces, delta arms). The sea test is the shoreline measure deltas already use
     /// (RiverHierarchySystem.ShoreDepth): the ocean map's blocks of submerged land less the ground's estimated rise above
     /// the sea, compared with DeltaShoreDepth. The ocean map only marks the open sea (Rivers' ocean layer, or the copy

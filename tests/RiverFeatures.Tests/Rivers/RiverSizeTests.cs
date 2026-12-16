@@ -6,7 +6,7 @@ using Xunit;
 
 namespace RiverFeatures.Tests.Rivers
 {
-    /// <summary>1.3.0-dev.3: /rffind river area / width / largest / smallest (RiverNet.MeasureTree, RiverLog size queries).</summary>
+    /// <summary>1.2.5: /rffind river area / width / largest / smallest (RiverNet.MeasureTree, RiverLog size queries).</summary>
     public class RiverSizeTests
     {
         static List<NetNode> Tree() => new List<NetNode>

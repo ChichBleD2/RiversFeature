@@ -4,7 +4,7 @@ using System.Linq;
 
 namespace RiverFeatures.Rivers
 {
-    /// <summary>Options for headwater lakes (1.3.0-dev.1, HierarchyConfig.HeadwaterLake*). Sizes follow Rivers: size = half-width.</summary>
+    /// <summary>Options for headwater lakes (1.2.5, HierarchyConfig.HeadwaterLake*). Sizes follow Rivers: size = half-width.</summary>
     public sealed class HeadwaterLakeOptions
     {
         /// <summary>Chance per eligible source tip (a river node with no upstream child, not a lake, not dry).</summary>
@@ -59,7 +59,7 @@ namespace RiverFeatures.Rivers
     public sealed record OutletArm(List<P2> Points, float Size, double Spread, double JoinDegrees, double RejoinAlong);
 
     /// <summary>
-    /// Headwater lakes (1.3.0-dev.1), Layer A: at a river's source tip a lake is planned in memory before Rivers carves
+    /// Headwater lakes (1.2.5), Layer A: at a river's source tip a lake is planned in memory before Rivers carves
     /// anything, following the carved centre line of the tip (RiversAdapter.Polyline: the lake leaves in the direction of
     /// the LAST sub-segment, not the node's straight chord), checked against the terrain estimate (closed rim above the
     /// water, banks not too high, rim not too steep, no sea), and optionally given a second outlet arm.
@@ -404,7 +404,7 @@ namespace RiverFeatures.Rivers
             var outDir = DirAt(main, arc, 0);   // downstream, away from the lake
             var centre = Centre(lake);
             double lo = Math.Max(o.ArmMinLength, 2 * (armSize + o.ArmGap)), hi = Math.Min(o.ArmMaxLength, mainLen - 2 * o.Step);
-            // 1.3.0-dev.2: the arm rejoins its river above the point where the river comes within CoastClearance of the open sea.
+            // 1.2.5: the arm rejoins its river above the point where the river comes within CoastClearance of the open sea.
             bool coastCut = rejoinLimit - 2 * o.Step < hi;
             hi = Math.Min(hi, rejoinLimit - 2 * o.Step);
             int attempts = Math.Clamp(o.MaxAttempts, 1, 32);

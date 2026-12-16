@@ -11,7 +11,7 @@ namespace RiverFeatures.Rivers
     {
         /// <summary>Chance per slot along a reach (a slot is one braid's length plus Spacing).</summary>
         public double Chance = 0.5;
-        /// <summary>1.3.0-dev.2: open-sea guard per side channel (points, widest half-width); null = no sea test (CoastGuard).</summary>
+        /// <summary>1.2.5: open-sea guard per side channel (points, widest half-width); null = no sea test (CoastGuard).</summary>
         public Func<List<P2>, float, bool> CoastOk;
         /// <summary>Blocks of parent channel kept free between two braids on the same line (no count cap: long reaches get more).</summary>
         public double Spacing = 160;

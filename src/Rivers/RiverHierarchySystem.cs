@@ -244,9 +244,9 @@ namespace RiverFeatures.Rivers
                     + statFans + " fans, " + statFanChannels + " dry distributaries" + (!dryOn ? " (none possible: Rivers' sampling hook unavailable, distributaries could not be kept dry)" : "") + (fansOff ? "; switched off after an error (see above)" : "")
                     + "; planned but outside the region margin " + statFanOutside + ", rivers without a terrain estimate " + statFanNoTerrain
                     + "; why not: " + fanStats.Report() + "."));
-            // 1.3.0-dev.1: always written, so the log says how many source tips got a headwater lake and why the others did not.
+            // 1.2.5: always written, so the log says how many source tips got a headwater lake and why the others did not.
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", !cfg.HeadwaterLakesEnabled
-                ? "1.3 headwater lakes this session: none, HeadwaterLakesEnabled is false in riverfeatures-rivers.json (source tips at " + statHwTips + " places keep Rivers' own tip and lakeChance roll)."
+                ? "1.2.5 headwater lakes this session: none, HeadwaterLakesEnabled is false in riverfeatures-rivers.json (source tips at " + statHwTips + " places keep Rivers' own tip and lakeChance roll)."
                 : HeadwaterLakesReport()));
             api.Event.ServerRunPhase(EnumServerRunPhase.Shutdown, () => api.Logger.Notification("[RiverFeatures] {0}", CoastReport()));
             if (cfg.RapidsEnabled)
@@ -339,7 +339,7 @@ namespace RiverFeatures.Rivers
                 var river = __args[2]; var parent = __args[3];
                 var lake = river == null ? null : rv.NewLakeNode(river, parent);
                 if (lake == null) { CountOnce(ref statLakeMissed); return; }
-                DropPendingTip(__instance, parent);   // 1.3.0-dev.1: the tip has a lake after all
+                DropPendingTip(__instance, parent);   // 1.2.5: the tip has a lake after all
                 var a = rv.StartOf(lake); var b = rv.EndOf(lake);
                 var dir = (b - a).Normalized();
                 float s0 = (float)rv.NodeStartSize.GetValue(lake), e = (float)rv.NodeEndSize.GetValue(lake);
@@ -590,7 +590,7 @@ namespace RiverFeatures.Rivers
                 var origin = rv.RegionOrigin(currentRegion);
                 var gt = double.IsNaN(origin.X) ? null : BindTerrain();
                 var model = gt?.Model(cfg.TerrainNoiseShare);
-                var trimmedTips = new HashSet<object>(ReferenceEqualityComparer.Instance);   // 1.3.0-dev.1: tips left by trimming (/rffind source-tip-trimmed)
+                var trimmedTips = new HashSet<object>(ReferenceEqualityComparer.Instance);   // 1.2.5: tips left by trimming (/rffind source-tip-trimmed)
 
                 // Headwaters on steep ground: remove source tips whose ground stands well above the water (sea level).
                 if (model != null && cfg.HeadwaterMaxRise > 0 && cfg.HeadwaterMaxTrimNodes > 0)
@@ -635,7 +635,7 @@ namespace RiverFeatures.Rivers
                         var stem = RiverNet.MainStem(net, h, i);
                         if (stem == null) continue;
                         var s = stem.Value;
-                        // 1.3.0-dev.3: the whole tree's carved area, widest channel and tributaries (/rffind river area/width/largest).
+                        // 1.2.5: the whole tree's carved area, widest channel and tributaries (/rffind river area/width/largest).
                         var size = RiverNet.MeasureTree(net, h, i, k =>
                         {
                             try { var pl = k < nodes.Count ? rv.Polyline(nodes[k]) : null; return pl != null && pl.Count >= 2 ? BraidNet.ArcOf(pl)[^1] : double.NaN; }
@@ -717,7 +717,7 @@ namespace RiverFeatures.Rivers
                 int firstAdded = nodes.Count;   // nodes from here on are River Features' own (marked at the end)
                 var extras = new List<LakeShapes.Obstacle>();
 
-                // 1.3.0-dev.1: headwater lakes at the source tips, before every other feature (they keep clear of the lakes and
+                // 1.2.5: headwater lakes at the source tips, before every other feature (they keep clear of the lakes and
                 // arms through extras and the region's nodes). Tips without a lake are logged as source-tip when the region is done.
                 if (cfg.HeadwaterLakesEnabled || !repeatBuild)
                     AddHeadwaterLakes(__instance, nodes, net, dry, model, gt, origin, riversMax, loaded, Inside, extras, trimmedTips);
@@ -988,7 +988,7 @@ namespace RiverFeatures.Rivers
                 // inside the region, on ground no steeper than OxbowMaxRelief, OxbowRiverClearance clear of every other river's
                 // channel and lake in the region (source lakes: LakeRiverClearance / 2), and clear of this river's deltas and
                 // traces; an oxbow is left out only when no placement fits.
-                // 1.3.0-dev.2: oxbows and traces keep CoastClearance of land off the open sea (CoastGuard).
+                // 1.2.5: oxbows and traces keep CoastClearance of land off the open sea (CoastGuard).
                 var coastShore = gt != null && gt.HasOcean && !double.IsNaN(origin.X) ? ShoreDepth(gt, model, origin) : null;
                 var oxbowCoast = InlandGuard(coastShore, cfg.CoastClearance, CoastStat.Oxbow);
                 var traceCoast = InlandGuard(coastShore, cfg.CoastClearance, CoastStat.Trace);

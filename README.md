@@ -6,7 +6,7 @@ channels, rapids, oxbow lakes, headwater lakes (some with two outlets), varied s
 riverbeds and calm headwaters, all kept off the open sea. A small terrain pass adds swamps and gives delta banks, braid
 bars and rapids their material and plants.
 
-**Released: 1.3.0** (on ModDB; 1.2.0 before it). 1.3.0 has 425 unit tests and has been flown in test worlds, but it has
+**Released: 1.2.5** (on ModDB; 1.2.0 before it). 1.2.5 has 425 unit tests and has been flown in test worlds, but it has
 not been tried widely. Bug reports, screenshots with coordinates, and critique are welcome (see
 [Feedback](#feedback)). What changed: [CHANGELOG.md](CHANGELOG.md).
 
@@ -56,11 +56,11 @@ Only one copy may be installed: do not keep an unpacked folder of the mod next t
 - **Traces of the past:** abandoned dry channels, backwaters and floodplain pockets.
 - **Source lakes:** Rivers' lakes at river sources reshaped into oval, finger, winding, lobed or teardrop lakes, kept
   clear of other channels.
-- **Headwater lakes** (1.3, `HeadwaterLakesEnabled`, on by default): about 30 % of river sources start in a lake (oval,
+- **Headwater lakes** (1.2.5, `HeadwaterLakesEnabled`, on by default): about 30 % of river sources start in a lake (oval,
   finger, winding or lobed) instead of a thin, crooked finger, on low ground with a closed rim. Some (`HeadwaterLakeDualChance`,
   0.15) get a **second outlet** that leaves the lake on its other side, follows the valley and rejoins the same river
   160..640 blocks downstream, keeping clear of the first outlet, other rivers and lakes. Works with and without Watersheds.
-- **Open-sea protection** (1.3, `CoastClearance`, 24 blocks): headwater lakes, second outlets, braids, oxbows and traces
+- **Open-sea protection** (1.2.5, `CoastClearance`, 24 blocks): headwater lakes, second outlets, braids, oxbows and traces
   keep that much land from the open sea, and delta arms reach the sea only at their own river's mouth, so no channel cuts
   through a coastal strip or peninsula.
 - **Dry rivers** (wadis), likelier where rainfall is low; **calm headwaters** whose flow speeds up downstream.
@@ -93,7 +93,7 @@ generated chunks only. The full reference is in [docs/CONFIG.md](docs/CONFIG.md)
 
 **In game (optional):** with the Config lib mod installed, both files can be edited from its settings window in single
 player (or as a LAN host). Every key of both files is on the page, with its range and meaning as a tooltip, including
-the four delta type weights (small, shallow, carving, braided), the braid and rapid settings and (1.3) the headwater lake
+the four delta type weights (small, shallow, carving, braided), the braid and rapid settings and (1.2.5) the headwater lake
 and coast settings. Without Config lib
 nothing changes. See [docs/CONFIG.md](docs/CONFIG.md#in-game-settings-configlib-optional).
 
@@ -109,8 +109,8 @@ All need the `controlserver` privilege.
 |---|---|
 | `/rffind <kind>` | The nearest features placed this session: `delta` (or `delta-braided`, `delta-shallow`, `delta-marshy`, ...), `braid`, `rapids`, `oxbow`, `lake` (source lakes), `trace`, `dry-river`, `swamp`. Positions as absolute X,Z and as the map X,Z the HUD shows. |
 | `/rffind river [min] [max]` | Rivers near you (within 24,000 blocks) by main-stem length: the longest, or the nearest in a range (`8000`, `5000 9000`, `8k`). `/rffind river all ...` searches the whole session. |
-| `/rffind river area <min> [max]` / `width <min> [max]` / `largest` / `smallest` | **1.3.** Rivers by size: whole-river carved channel area in blocks² (main stem + tributaries, lakes not counted; `250k`, `1.5m`), widest channel in blocks, or the largest / smallest by area. Each line gives distance and direction to the nearest main-stem point. Add `all` for the whole session; `/rffind river help` lists the syntax. |
-| `/rffind headwater` / `dual` / `source-tip` | **1.3.** Headwater lakes, those with a second outlet, and sources left as Rivers' plain tip. |
+| `/rffind river area <min> [max]` / `width <min> [max]` / `largest` / `smallest` | **1.2.5.** Rivers by size: whole-river carved channel area in blocks² (main stem + tributaries, lakes not counted; `250k`, `1.5m`), widest channel in blocks, or the largest / smallest by area. Each line gives distance and direction to the nearest main-stem point. Add `all` for the whole session; `/rffind river help` lists the syntax. |
+| `/rffind headwater` / `dual` / `source-tip` | **1.2.5.** Headwater lakes, those with a second outlet, and sources left as Rivers' plain tip. |
 | `/rffind kinds` | What was logged this session, with counts. |
 | `/riverfeatures show \| set \| reload` | Show or change `riverfeatures-lakes.json`. |
 | `/rfprobe [radius]` | Read-only diagnostics of the ground and water around you, including what river character did to each column and why. |

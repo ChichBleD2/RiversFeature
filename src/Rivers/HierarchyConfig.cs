@@ -70,8 +70,8 @@ namespace RiverFeatures.Rivers
             // Version 13: the delta type split got its third weight; carving was "the rest" before, so an old file keeps its split.
             if (ConfigVersion < 13) DeltaCarvingShare = Math.Round(Math.Max(0, 1 - DeltaSmallShare - DeltaShallowShare), 3);
             // Version 14 (1.1.0-dev.16): the old braid tuning keys are gone (RemovedKeys); the new ones come with their defaults.
-            // Version 15 (1.3.0-dev.1) only adds the headwater lake keys (HeadwaterLake*), with their defaults.
-            // Version 16 (1.3.0-dev.2) only adds CoastClearance (open-sea protection), with its default.
+            // Version 15 (1.2.5) only adds the headwater lake keys (HeadwaterLake*), with their defaults.
+            // Version 16 (1.2.5) only adds CoastClearance (open-sea protection), with its default.
             // Versions 3 to 12 only add keys (terrain checks, headwaters, stage 2, 1.1 feature flags, braid and fan tuning); no upgrade ever turns a feature on; their defaults come from the field initialisers.
             ConfigVersion = CurrentVersion;
             return true;
@@ -101,7 +101,7 @@ namespace RiverFeatures.Rivers
         public double HeadwaterCalmBlocks = 800;
         public double HeadwaterMinSpeed = 0.25;
 
-        // ---- 1.3.0-dev.1: headwater lakes (HeadwaterLakes) ----
+        // ---- 1.2.5: headwater lakes (HeadwaterLakes) ----
         /// <summary>Headwater lakes: lakes planned at river source tips before Rivers carves (terrain-checked), so sources do not end in Rivers' narrow 1-block finger. On by default.</summary>
         public bool HeadwaterLakesEnabled = true;
         /// <summary>Headwater lakes: chance per eligible source tip (Rivers' own lakeChance roll still applies to the rest).</summary>
@@ -129,7 +129,7 @@ namespace RiverFeatures.Rivers
         public double HeadwaterLakeArmSeparation = 120;
         /// <summary>Second outlet: least land between it and the first outlet, other channels and its lake (blocks).</summary>
         public double HeadwaterLakeArmGap = 16;
-        /// <summary>1.3.0-dev.2: least land (blocks) between the open sea and every channel or lake River Features adds (headwater
+        /// <summary>1.2.5: least land (blocks) between the open sea and every channel or lake River Features adds (headwater
         /// lakes and their second outlets, river braids, oxbows, traces); delta arms may reach the sea only at their own river's
         /// mouth and keep it along the way. 0 = only the carved channel itself must stay on land.</summary>
         public double CoastClearance = 24;
@@ -502,7 +502,7 @@ namespace RiverFeatures.Rivers
             return (s * rest, h * rest, c * rest, bs);
         }
 
-        /// <summary>1.3.0-dev.1: headwater lake options with the tunable keys applied (the rest keep HeadwaterLakeOptions' defaults).</summary>
+        /// <summary>1.2.5: headwater lake options with the tunable keys applied (the rest keep HeadwaterLakeOptions' defaults).</summary>
         public HeadwaterLakeOptions HeadwaterLakes() => new HeadwaterLakeOptions
         {
             Chance = HeadwaterLakesEnabled ? HeadwaterLakeChance : 0, MinSize = HeadwaterLakeMinSize, MaxSize = HeadwaterLakeMaxSize,

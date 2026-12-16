@@ -237,7 +237,7 @@ namespace RiverFeatures.Rivers
         }
 
         /// <summary>
-        /// 1.3.0-dev.1 headwater lakes: a source lake node built exactly as Rivers' RiverRegion.AddLake builds one (read from
+        /// 1.2.5 headwater lakes: a source lake node built exactly as Rivers' RiverRegion.AddLake builds one (read from
         /// Rivers 5.0.2: a node from the tip's endPos with parentNode NULL, one segment whose parent is the tip's LAST segment
         /// with parentInvalid = true, the tip's last segment lists it as a child and gets parentInvalid = false, speed 0,
         /// isLake, appended to river.nodes), but without drawing from the region's random generator, and with the tip's end

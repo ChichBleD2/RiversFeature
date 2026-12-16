@@ -58,7 +58,7 @@ namespace RiverFeatures
                 case "river-dry": case "dryriver": case "wadi": return "dry-river";
                 case "lakes": return "lake";
                 case "source-lake": case "sourcelake": return "lake-source";
-                // 1.3.0-dev.1: headwater lakes ("lake-headwater-<shape>", "-dual" with a second outlet) and plain source tips.
+                // 1.2.5: headwater lakes ("lake-headwater-<shape>", "-dual" with a second outlet) and plain source tips.
                 case "headwater": case "headwaters": case "headwater-lake": case "headwater-lakes": case "headwaterlake": return "lake-headwater";
                 case "dual": case "dual-outlet": case "dual-outlets": case "headwater-dual": return "lake-headwater-dual";
                 case "source-tips": case "sourcetip": case "tip": case "tips": return "source-tip";
@@ -123,7 +123,7 @@ namespace RiverFeatures
                             if (everywhere) words.RemoveAt(0);
                             string a1 = words.Count > 0 ? words[0] : null, a2 = words.Count > 1 ? words[1] : null;
                             if (a1 != null && (a1.Equals("help", StringComparison.OrdinalIgnoreCase) || a1 == "?")) return TextCommandResult.Success(RiverLog.Usage);
-                            // 1.3.0-dev.3: rivers by size (area in blocks², widest channel in blocks, largest / smallest by area).
+                            // 1.2.5: rivers by size (area in blocks², widest channel in blocks, largest / smallest by area).
                             var sq = RiverLog.ParseSizeQuery(a1);
                             if (sq != null)
                             {

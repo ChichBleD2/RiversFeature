@@ -421,7 +421,7 @@ namespace RiverFeatures.Rivers
                         if (tooHigh != null && tooHigh(pts)) { why?.Invoke(DeltaOutcome.ArmTooHigh); continue; }
                         // 1.1.0-dev.20 (-4399,30793): an arm must not cut across another river or one of this river's own tributaries.
                         if (crosses != null && crosses(pts, armSize)) { why?.Invoke(DeltaOutcome.ArmCrossesRiver); continue; }
-                        // 1.3.0-dev.2: an arm reaches the open sea only at its own river's mouth, never along a coastal strip or
+                        // 1.2.5: an arm reaches the open sea only at its own river's mouth, never along a coastal strip or
                         // behind a promontory (CoastGuard.DeltaArm).
                         if (coastOk != null && !coastOk(pts, armSize, coast.Value)) { why?.Invoke(DeltaOutcome.ArmCoast); continue; }
                         // 1.1.0-dev.18: Braided arms carry unequal flow, so their widths vary (1.1.0-dev.24: 0.75..1 x, was 0.55..1; never wider than checked).
@@ -1048,7 +1048,7 @@ namespace RiverFeatures.Rivers
             return new Stem(nodes[mouth].Start, nodes[last].End, len, count, total);
         }
 
-        /// <summary>1.3.0-dev.3: the size of one whole river tree, for /rffind river area / width / largest / smallest.</summary>
+        /// <summary>1.2.5: the size of one whole river tree, for /rffind river area / width / largest / smallest.</summary>
         /// <param name="Area">Carved channel area in blocks² (1 block = 1 m): every river node's length x its mean full width
         /// (Rivers' size is a half-width, so width = StartSize + EndSize on average); source lakes are not included.</param>
         /// <param name="MaxWidth">Widest channel in blocks (2 x the largest node size).</param>

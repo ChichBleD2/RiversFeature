@@ -1,4 +1,4 @@
-# Headwater lakes and finger-like source tips (1.3.0-dev.1)
+# Headwater lakes and finger-like source tips (1.2.5)
 
 Notes from the investigation of thin "finger" river ends at sources (Rivers 5.0.2, Watersheds 7.0.6) and the design of
 headwater lakes with an optional second outlet.
@@ -30,7 +30,7 @@ lakes (none removed).
 
 To confirm in game after a restart (new regions only): `/rffind source-tip` (tips left without a lake),
 `/rffind headwater` (headwater lakes), `/rffind dual` (lakes with a second outlet), and the shutdown log's
-`1.3 headwater lakes` line.
+`1.2.5 headwater lakes` line.
 
 ## Design
 
@@ -59,11 +59,11 @@ To confirm in game after a restart (new regions only): `/rffind source-tip` (tip
 - Very tight meanders leave no room for a second arm; it is then skipped (counted in the shutdown log).
 - Existing chunks keep their rivers; seams can appear where old and new chunks meet.
 
-## Open-sea protection (1.3.0-dev.2)
+## Open-sea protection (1.2.5)
 
 Seen in testing at -4082, -283 (Watersheds on): a channel left a wide, lake-like pool and ran down to the open sea through
 a coastal strip. The nearest River Features feature was the dual-outlet headwater lake at -4257, -368 (`/rffind dual`),
-about 190 blocks away. In 1.3.0-dev.1 a second outlet only checked its centre line against the shoreline, and could
+about 190 blocks away. In the first 1.2.5 test build a second outlet only checked its centre line against the shoreline, and could
 rejoin a short coastal river anywhere up to 640 blocks below the lake, including at its mouth.
 
 `CoastGuard` now protects every channel and lake River Features adds:

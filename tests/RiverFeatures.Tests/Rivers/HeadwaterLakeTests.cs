@@ -9,7 +9,7 @@ using Xunit;
 namespace RiverFeatures.Tests.Rivers
 {
     /// <summary>
-    /// 1.3.0-dev.1 headwater lakes and their second outlet (HeadwaterLakes): tips, the carved source direction, the site
+    /// 1.2.5 headwater lakes and their second outlet (HeadwaterLakes): tips, the carved source direction, the site
     /// checks (closed rim, elevation, slope, sea) and every guard of the second outlet arm (separation right after the lake,
     /// angular spread, join angle, crossing other channels, staying out of its own lake, hard caps on points and attempts).
     /// </summary>

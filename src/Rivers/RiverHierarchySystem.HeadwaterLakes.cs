@@ -7,7 +7,7 @@ using System.Threading;
 namespace RiverFeatures.Rivers
 {
     /// <summary>
-    /// 1.3.0-dev.1: headwater lakes (HeadwaterLakes) placed on the river in SizesPostfix, after Rivers sized it and before
+    /// 1.2.5: headwater lakes (HeadwaterLakes) placed on the river in SizesPostfix, after Rivers sized it and before
     /// Rivers rolls its own source lakes and indexes the segments for carving: everything happens in memory on Rivers' node
     /// model. A placed lake is a Rivers lake node (built as RiverRegion.AddLake builds one) reshaped by LakeShapes, the tip
     /// widened to minSize / 2 where it meets the lake (as AddLake does) and its end flag cleared, so Rivers adds no second lake
@@ -29,7 +29,7 @@ namespace RiverFeatures.Rivers
         }
 
         static string HeadwaterLakesReport() =>
-            "1.3 headwater lakes this session: " + statHwLakes + " lakes (" + statHwDual + " with a second outlet) at " + statHwTips + " source tips"
+            "1.2.5 headwater lakes this session: " + statHwLakes + " lakes (" + statHwDual + " with a second outlet) at " + statHwTips + " source tips"
             + (headwaterLakesOff ? "; switched off after an error (see above)" : "")
             + "; tips by outcome: " + string.Join(", ", Enum.GetValues(typeof(HeadwaterLakeOutcome)).Cast<HeadwaterLakeOutcome>().Select(o => o + " " + Interlocked.Read(ref statHwOutcome[(int)o])))
             + "; second outlets by outcome: " + string.Join(", ", Enum.GetValues(typeof(ArmOutcome)).Cast<ArmOutcome>().Select(o => o + " " + Interlocked.Read(ref statHwArm[(int)o])))
@@ -140,7 +140,7 @@ namespace RiverFeatures.Rivers
             if (site != HeadwaterLakeOutcome.Placed) return site;
             foreach (var p in plan)
                 if (!inside(p.A) || !inside(p.B)) return HeadwaterLakeOutcome.Outside;
-            // 1.3.0-dev.2: CoastClearance of land between the lake and the open sea (the rim test above only looks RimMargin out).
+            // 1.2.5: CoastClearance of land between the lake and the open sea (the rim test above only looks RimMargin out).
             if (shore != null)
                 foreach (var p in plan)
                     if (!CoastGuard.InlandOk(new List<P2> { p.A, p.B }, Math.Max(p.SizeA, p.SizeB), cfg.CoastClearance, shore, o.ShoreDepth))
@@ -160,7 +160,7 @@ namespace RiverFeatures.Rivers
                 Func<List<P2>, float, bool> crosses = (pts, size) => RiverNet.CrossesOther(pts, size, crossObs, pts[0], o.ArmGap, 0);
                 Func<List<P2>, bool> groundOk = pts => (shore == null || BraidNet.Dense(pts, 8).All(q => shore(q) < o.ShoreDepth))
                     && !TooHigh(pts, model, origin, o.MaxRise);
-                // 1.3.0-dev.2: the arm stays CoastClearance off the open sea and rejoins the river above its coast.
+                // 1.2.5: the arm stays CoastClearance off the open sea and rejoins the river above its coast.
                 Func<List<P2>, float, bool> coastOk = (pts, size) => CoastGuard.InlandOk(pts, size, cfg.CoastClearance, shore, o.ShoreDepth);
                 double rejoinLimit = CoastGuard.RiverReachesSea(main, mainSizes, cfg.CoastClearance, shore, o.ShoreDepth);
                 arm = HeadwaterLakes.PlanArm(plan, start, main, mainSizes, s0, o, salt => Rnd(200 + salt), crosses, groundOk, inside, out var why,

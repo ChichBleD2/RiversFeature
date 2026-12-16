@@ -6,7 +6,7 @@ using System.Threading;
 namespace RiverFeatures.Rivers
 {
     /// <summary>
-    /// 1.3.0-dev.2: open-sea protection (CoastGuard). Every lake and channel River Features adds keeps CoastClearance of land
+    /// 1.2.5: open-sea protection (CoastGuard). Every lake and channel River Features adds keeps CoastClearance of land
     /// between itself and the open sea, so none can start in the sea, run out into it, or cut through a narrow coastal strip
     /// or peninsula; delta arms reach the sea only at their own river's mouth. The sea test is ShoreDepth (ocean map less the
     /// estimated ground rise) against DeltaShoreDepth; without an ocean map there is no sea test (and no deltas).
@@ -26,7 +26,7 @@ namespace RiverFeatures.Rivers
         static void ResetCoast() => Array.Clear(statCoast, 0, statCoast.Length);
 
         static string CoastReport() =>
-            "1.3 coast guard this session (CoastClearance " + cfg.CoastClearance + " blocks): attempts turned away from the open sea: "
+            "1.2.5 coast guard this session (CoastClearance " + cfg.CoastClearance + " blocks): attempts turned away from the open sea: "
             + string.Join(", ", Enum.GetValues(typeof(CoastStat)).Cast<CoastStat>().Select(s => s + " " + Interlocked.Read(ref statCoast[(int)s])))
             + ". DeltaArmEarly = the arm ran beside open water before its mouth (a coastal strip or peninsula), DeltaArmOtherSea = it reached"
             + " the sea behind a promontory instead of at its river's mouth; every other count is a lake or channel that would have come"

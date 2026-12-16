@@ -6,7 +6,7 @@ using Xunit;
 
 namespace RiverFeatures.Tests.Rivers
 {
-    /// <summary>1.3.0-dev.2: open-sea protection (CoastGuard) for headwater lakes, second outlets, braids, oxbows, traces and delta arms.</summary>
+    /// <summary>1.2.5: open-sea protection (CoastGuard) for headwater lakes, second outlets, braids, oxbows, traces and delta arms.</summary>
     public class CoastGuardTests
     {
         const double Depth = 2;   // DeltaShoreDepth

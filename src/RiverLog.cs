@@ -15,7 +15,7 @@ namespace RiverFeatures
     /// </summary>
     public static class RiverLog
     {
-        /// <summary>World block coordinates; Length along the main stem's nodes in blocks. 1.3.0-dev.3: Area = the whole tree's
+        /// <summary>World block coordinates; Length along the main stem's nodes in blocks. 1.2.5: Area = the whole tree's
         /// carved channel area in blocks² (RiverNet.MeasureTree; 0 = not measured), MaxWidth = widest channel in blocks,
         /// Tributaries = branches, Stem = main-stem points from the mouth up (x, z pairs, world blocks; null = not recorded).</summary>
         public readonly record struct River(int MouthX, int MouthZ, int SourceX, int SourceZ, int Length, int StemNodes, int TotalNodes,
@@ -72,7 +72,7 @@ namespace RiverFeatures
             return true;
         }
 
-        // ---------------------------------------------------------------- 1.3.0-dev.3: rivers by size
+        // ---------------------------------------------------------------- 1.2.5: rivers by size
 
         /// <summary>What /rffind river searches by size: area or width in a range, or the largest / smallest by area.</summary>
         public enum SizeQuery { Area, Width, Largest, Smallest }
@@ -182,7 +182,7 @@ namespace RiverFeatures
             var sb = new StringBuilder();
             string where = everywhere ? "this session (everywhere)" : "within " + NearRadius + " blocks of you (" + px + "," + pz + ", map " + (px - mapCentreX) + ", " + (pz - mapCentreZ) + ")";
             if (scope.Count == 0)
-                return sb.Append("No measured river ").Append(where).Append(". Rivers are measured when Rivers builds their region (1.3.0-dev.3 and later); explore here and ask again, or use '/rffind river all ...'.").ToString();
+                return sb.Append("No measured river ").Append(where).Append(". Rivers are measured when Rivers builds their region (1.2.5 and later); explore here and ask again, or use '/rffind river all ...'.").ToString();
             List<River> hits;
             string unit = q == SizeQuery.Width ? " blocks wide" : " blocks²";
             if (q == SizeQuery.Area || q == SizeQuery.Width)
